@@ -1,0 +1,125 @@
+{
+ "source": "tests/data/routes.geojson",
+ "totals": {
+  "input": 20,
+  "written": 20,
+  "dropped": 0,
+  "skipped": 0,
+  "pending": 0
+ },
+ "by_class": {
+  "DEPARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "RECTRC": {
+   "input": 8,
+   "written": 8,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "DWRTCL": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "DWRTPT": {
+   "input": 2,
+   "written": 2,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "RCTLPT": {
+   "input": 6,
+   "written": 6,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "RCRTCL": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "TWRTPT": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  }
+ },
+ "drops": [],
+ "skipped": [],
+ "class_mappings": [],
+ "attrs_not_written": [
+  "DATSTA",
+  "OBJNAM",
+  "ORIENT",
+  "STATUS"
+ ],
+ "attr_not_written_detail": [
+  {
+   "source": "routes",
+   "index": 9,
+   "cls": "RCTLPT",
+   "attrs": {
+    "ORIENT": 45
+   }
+  },
+  {
+   "source": "routes",
+   "index": 10,
+   "cls": "RCTLPT",
+   "attrs": {
+    "ORIENT": 180
+   }
+  },
+  {
+   "source": "routes",
+   "index": 11,
+   "cls": "RCTLPT",
+   "attrs": {
+    "ORIENT": 270
+   }
+  },
+  {
+   "source": "routes",
+   "index": 17,
+   "cls": "RCTLPT",
+   "attrs": {
+    "OBJNAM": "Lane A",
+    "ORIENT": 319.55,
+    "STATUS": [
+     3
+    ],
+    "DATSTA": "20260101"
+   }
+  },
+  {
+   "source": "routes",
+   "index": 18,
+   "cls": "RCTLPT",
+   "attrs": {
+    "STATUS": [
+     3
+    ]
+   }
+  }
+ ],
+ "attrs_no_slot": {},
+ "warnings": [
+  {
+   "kind": "route-point-direction",
+   "detail": "6 recommended traffic lane point(s) (RCTLPT): written as an arrow outline along ORIENT (an octagon without ORIENT), because the plotter's own symbol always points north; INFORM says it"
+  },
+  {
+   "kind": "overlap",
+   "detail": "11 overlapping area pairs of other classes left as stored (normal S-57 overlays; the engine's layer order paints them, depth over the other areas): DEPARE/trflne x8, DEPARE/DWRTPT x2, DEPARE/TWRTPT x1"
+  }
+ ],
+ "extra": {},
+ "plotter_hints": []
+}

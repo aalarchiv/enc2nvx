@@ -1,0 +1,243 @@
+{
+ "source": "tests/data/areas.geojson",
+ "totals": {
+  "input": 39,
+  "written": 31,
+  "dropped": 7,
+  "skipped": 1,
+  "pending": 0
+ },
+ "by_class": {
+  "DEPARE": {
+   "input": 20,
+   "written": 13,
+   "dropped": 7,
+   "skipped": 0
+  },
+  "DRGARE": {
+   "input": 3,
+   "written": 3,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "UNSARE": {
+   "input": 2,
+   "written": 2,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "LNDARE": {
+   "input": 4,
+   "written": 4,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "SEAARE": {
+   "input": 1,
+   "written": 0,
+   "dropped": 0,
+   "skipped": 1
+  },
+  "RESARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "TSSLPT": {
+   "input": 5,
+   "written": 5,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "RCTLPT": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "DWRTPT": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "TWRTPT": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  }
+ },
+ "drops": [
+  {
+   "source": "areas",
+   "index": 12,
+   "cls": "DEPARE",
+   "status": "dropped",
+   "reason": "overlap",
+   "detail": "water feature #12 (DEPARE) overlaps land feature(s) [13]: common area 2103570 wu^2; fully covered by land, dropped -- never water over land",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  },
+  {
+   "source": "areas",
+   "index": 14,
+   "cls": "DEPARE",
+   "status": "dropped",
+   "reason": "overlap",
+   "detail": "overlaps land feature(s) [15] but the geometry cannot be tested (ValueError: geometry not representable as a polygon); dropped -- never water over land",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  },
+  {
+   "source": "areas",
+   "index": 20,
+   "cls": "DEPARE",
+   "status": "dropped",
+   "reason": "invalid-depth",
+   "detail": "missing DRVAL1+DRVAL2",
+   "attrs_not_written": [
+    [
+     "DRVAL1",
+     "attribute-not-written"
+    ]
+   ],
+   "attrs_not_written_detail": {
+    "DRVAL1": "abc"
+   }
+  },
+  {
+   "source": "areas",
+   "index": 21,
+   "cls": "DEPARE",
+   "status": "dropped",
+   "reason": "invalid-depth",
+   "detail": "DRVAL1 >= DRVAL2 (9.0 >= 2.0)",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  },
+  {
+   "source": "areas",
+   "index": 22,
+   "cls": "DEPARE",
+   "status": "dropped",
+   "reason": "invalid-depth",
+   "detail": "outside the plausible range -20..12000 m (-25.0, -24.9)",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  },
+  {
+   "source": "areas",
+   "index": 26,
+   "cls": "DEPARE",
+   "status": "dropped",
+   "reason": "invalid-depth",
+   "detail": "outside the plausible range -20..12000 m (2.5, 12001.0)",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  },
+  {
+   "source": "areas",
+   "index": 28,
+   "cls": "DEPARE",
+   "status": "dropped",
+   "reason": "invalid-depth",
+   "detail": "missing DRVAL1+DRVAL2",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  }
+ ],
+ "skipped": [
+  {
+   "source": "areas",
+   "index": 29,
+   "cls": "SEAARE",
+   "status": "skipped",
+   "reason": "name-only-area",
+   "detail": "sea area without a name or a text",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  }
+ ],
+ "class_mappings": [],
+ "attrs_not_written": [
+  "DRVAL1",
+  "ORIENT"
+ ],
+ "attr_not_written_detail": [
+  {
+   "source": "areas",
+   "index": 20,
+   "cls": "DEPARE",
+   "attrs": {
+    "DRVAL1": "abc"
+   }
+  },
+  {
+   "source": "areas",
+   "index": 34,
+   "cls": "TWRTPT",
+   "attrs": {
+    "ORIENT": -30
+   }
+  },
+  {
+   "source": "areas",
+   "index": 37,
+   "cls": "TSSLPT",
+   "attrs": {
+    "ORIENT": "x"
+   }
+  }
+ ],
+ "attrs_no_slot": {},
+ "warnings": [
+  {
+   "kind": "depth-band-as-source",
+   "detail": "DRGARE #4: DRVAL2 absent in the source, kept absent (S-52 paints DRVAL1) -> DRVAL1=4.0 DRVAL2=None"
+  },
+  {
+   "kind": "depth-band-synthesized",
+   "detail": "DEPARE #19: DRVAL2 := DRVAL1 + 0.1 -> DRVAL1=3.0 DRVAL2=3.1"
+  },
+  {
+   "kind": "depth-band-synthesized",
+   "detail": "DEPARE #19: DRVAL2 := DRVAL1 + 0.1 -> DRVAL1=3.0 DRVAL2=3.1"
+  },
+  {
+   "kind": "depth-band-synthesized",
+   "detail": "DEPARE #19: DRVAL2 := DRVAL1 + 0.1 -> DRVAL1=3.0 DRVAL2=3.1"
+  },
+  {
+   "kind": "depth-band-synthesized",
+   "detail": "DEPARE #23: DRVAL1 := DRVAL2 - 0.1 -> DRVAL1=6.9 DRVAL2=7.0"
+  },
+  {
+   "kind": "depth-band-as-source",
+   "detail": "DRGARE #24: DRVAL1 == DRVAL2 in the source, kept (vmin == vmax) -> DRVAL1=4.0 DRVAL2=4.0"
+  },
+  {
+   "kind": "depth-band-synthesized",
+   "detail": "DRGARE #25: DRVAL1 := DRVAL2 - 0.1 -> DRVAL1=5.9 DRVAL2=6.0"
+  },
+  {
+   "kind": "depth-band-synthesized",
+   "detail": "DEPARE #27: DRVAL2 := DRVAL1 + 0.1 (was equal) -> DRVAL1=4.0 DRVAL2=4.1"
+  },
+  {
+   "kind": "overlap",
+   "detail": "water feature #16 (DEPARE) overlaps land feature(s) [17, 18]: common area 3155355 wu^2; hole punched into the water area (as the real cells do)"
+  },
+  {
+   "kind": "overlap",
+   "detail": "3 overlapping area pairs of other classes left as stored (normal S-57 overlays; the engine's layer order paints them, depth over the other areas): DEPARE/RESARE x2, DEPARE/DRGARE x1"
+  },
+  {
+   "kind": "overlap",
+   "detail": "6 nested Group 1 water area(s) cut out of 3 outer area(s) (S-57 non-overlapping Group 1 coverage, App. B.1 Annex A 5.4); 1 outer area(s) wholly covered by their inner areas, not written"
+  }
+ ],
+ "extra": {},
+ "plotter_hints": []
+}

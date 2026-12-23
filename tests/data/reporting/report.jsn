@@ -1,0 +1,42 @@
+{
+ "source": "tests/data/reporting.geojson",
+ "totals": {
+  "input": 10,
+  "written": 10,
+  "dropped": 0,
+  "skipped": 0,
+  "pending": 0
+ },
+ "by_class": {
+  "DEPARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "RDOCAL": {
+   "input": 9,
+   "written": 9,
+   "dropped": 0,
+   "skipped": 0
+  }
+ },
+ "drops": [],
+ "skipped": [],
+ "class_mappings": [],
+ "attrs_not_written": [],
+ "attr_not_written_detail": [],
+ "attrs_no_slot": {},
+ "warnings": [
+  {
+   "kind": "reporting-point-direction",
+   "detail": "4 radio reporting point(s) (RDOCAL): TRAFIC inbound / outbound written as one-way, or left out without ORIENT, so that the direction is drawn right; INFORM keeps the value"
+  },
+  {
+   "kind": "cell-file-name-8.3",
+   "detail": "cell reporting is written as reportin.nv2: chart file names are 8.3 (old plotters read only 8.3 directory entries); the chart keeps its full name inside"
+  }
+ ],
+ "extra": {},
+ "plotter_hints": []
+}

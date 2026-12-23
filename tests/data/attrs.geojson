@@ -1,0 +1,19 @@
+{"type": "FeatureCollection", "features": [
+ {"type": "Feature", "geometry": {"type": "Point", "coordinates": [10.1, 54.3]},
+  "properties": {"s57": "LIGHTS", "COMCHA": [16, 67.0], "SIGGRP": " (2+1) ", "SIGPER": "4.5", "VALNMR": "1_0",
+                 "COLOUR": [1, 3], "LITCHR": 300, "HEIGHT": true, "SCAMIN": 22000, "OBJNAM": "Leucht\u00f6rn", "drval1": {"a": [1, null]}}},
+ {"type": "Feature", "geometry": {"type": "Point", "coordinates": [10.2, 54.3]},
+  "properties": {"s57": "BOYLAT", "COLOUR": "4", "CATLAM": 2.0, "BOYSHP": -1, "COLPAT": [1, 2, 300], "INFORM": 12}},
+ {"type": "Feature", "geometry": {"type": "MultiPoint", "coordinates": [[10.3, 54.3, 4.25], [10.4, 54.3], [10.5, 54.3, "7"]]},
+  "properties": {"s57": "SOUNDG", "QUASOU": [6]}},
+ {"type": "Feature", "geometry": {"type": "Point", "coordinates": [10.6, 54.3, 9.0]},
+  "properties": {"s57": "SOUNDG", "VALSOU": "3.5"}},
+ {"type": "Feature", "geometry": {"type": "LineString", "coordinates": [[10, 54], [10.1, 54.1]]},
+  "properties": {"s57": "trflne", "ORIENT": 45.5}},
+ {"type": "Feature", "geometry": {"type": "LineString", "coordinates": [[10, 54], [10.1, 54.1]]},
+  "properties": {"class": "newobj"}},
+ {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[10, 54], [10.1, 54], [10.1, 54.1]]]},
+  "properties": {"s57": "DEPARE", "DRVAL1": "nan", "DRVAL2": 1e300, "SORDAT": "20200101", "QUAPOS": 1}},
+ {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[10, 54], [10.1, 54], [10.1, 54.1]]]},
+  "properties": {"s57": "DEPARE", "DRVAL1": -2.25, "DRVAL2": 12, "SORDAT": "20200101"}}
+]}

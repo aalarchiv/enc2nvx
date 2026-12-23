@@ -1,0 +1,32 @@
+{
+ "source": "tests/data/arrow_edge.geojson",
+ "totals": {
+  "input": 1,
+  "written": 1,
+  "dropped": 0,
+  "skipped": 0,
+  "pending": 0
+ },
+ "by_class": {
+  "RECTRC": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  }
+ },
+ "drops": [],
+ "skipped": [],
+ "class_mappings": [],
+ "attrs_not_written": [],
+ "attr_not_written_detail": [],
+ "attrs_no_slot": {},
+ "warnings": [
+  {
+   "kind": "cell-file-name-8.3",
+   "detail": "cell arrow_edge is written as arrow_ed.nv2: chart file names are 8.3 (old plotters read only 8.3 directory entries); the chart keeps its full name inside"
+  }
+ ],
+ "extra": {},
+ "plotter_hints": []
+}

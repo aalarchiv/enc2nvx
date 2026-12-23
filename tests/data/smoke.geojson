@@ -1,0 +1,8 @@
+{"type": "FeatureCollection", "features": [
+{"type": "Feature", "properties": {"s57": "DEPARE", "DRVAL1": 0, "DRVAL2": 5},
+ "geometry": {"type": "Polygon", "coordinates": [[[10.0, 54.0], [10.1, 54.0], [10.1, 54.05], [10.0, 54.05], [10.0, 54.0]]]}},
+{"type": "Feature", "properties": {"s57": "DEPARE"},
+ "geometry": {"type": "Polygon", "coordinates": [[[10.1, 54.0], [10.2, 54.0], [10.2, 54.05], [10.1, 54.05], [10.1, 54.0]]]}},
+{"type": "Feature", "properties": {"s57": "LNDARE", "OBJNAM": "Smoke Island"},
+ "geometry": {"type": "Polygon", "coordinates": [[[10.0, 54.05], [10.2, 54.05], [10.2, 54.1], [10.0, 54.1], [10.0, 54.05]]]}}
+]}

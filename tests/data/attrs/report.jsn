@@ -1,0 +1,186 @@
+{
+ "source": "tests/data/attrs.geojson",
+ "totals": {
+  "input": 8,
+  "written": 6,
+  "dropped": 1,
+  "skipped": 1,
+  "pending": 0
+ },
+ "by_class": {
+  "LIGHTS": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "BOYLAT": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "SOUNDG": {
+   "input": 2,
+   "written": 2,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "TRFLNE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "NEWOBJ": {
+   "input": 1,
+   "written": 0,
+   "dropped": 0,
+   "skipped": 1
+  },
+  "DEPARE": {
+   "input": 2,
+   "written": 1,
+   "dropped": 1,
+   "skipped": 0
+  }
+ },
+ "drops": [
+  {
+   "source": "attrs",
+   "index": 6,
+   "cls": "DEPARE",
+   "status": "dropped",
+   "reason": "invalid-depth",
+   "detail": "missing DRVAL1+DRVAL2",
+   "attrs_not_written": [
+    [
+     "DRVAL1",
+     "attribute-value-out-of-range"
+    ],
+    [
+     "DRVAL2",
+     "attribute-value-out-of-range"
+    ],
+    [
+     "SORDAT",
+     "no-nav-slot"
+    ],
+    [
+     "QUAPOS",
+     "no-nav-slot"
+    ]
+   ],
+   "attrs_not_written_detail": {
+    "DRVAL1": NaN,
+    "DRVAL2": 1e+300,
+    "SORDAT": "20200101",
+    "QUAPOS": 1
+   }
+  }
+ ],
+ "skipped": [
+  {
+   "source": "attrs",
+   "index": 5,
+   "cls": "NEWOBJ",
+   "status": "skipped",
+   "reason": "newobj-placeholder",
+   "detail": "S-64 NEWOBJ wrapper, skipped by rule",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  }
+ ],
+ "class_mappings": [
+  "TRFLNE -> trflne"
+ ],
+ "attrs_not_written": [
+  "BOYSHP",
+  "COLPAT",
+  "COMCHA",
+  "DRVAL1",
+  "DRVAL2",
+  "LITCHR",
+  "ORIENT",
+  "QUAPOS",
+  "SCAMIN",
+  "SORDAT"
+ ],
+ "attr_not_written_detail": [
+  {
+   "source": "attrs",
+   "index": 0,
+   "cls": "LIGHTS",
+   "attrs": {
+    "COMCHA": "[16, 67.0]",
+    "LITCHR": 300,
+    "SCAMIN": 22000,
+    "DRVAL1": "{'a': [1, None]}"
+   }
+  },
+  {
+   "source": "attrs",
+   "index": 1,
+   "cls": "BOYLAT",
+   "attrs": {
+    "BOYSHP": -1,
+    "COLPAT": "[1, 2, 300]"
+   }
+  },
+  {
+   "source": "attrs",
+   "index": 4,
+   "cls": "TRFLNE",
+   "attrs": {
+    "ORIENT": 45.5
+   }
+  },
+  {
+   "source": "attrs",
+   "index": 6,
+   "cls": "DEPARE",
+   "attrs": {
+    "DRVAL1": NaN,
+    "DRVAL2": 1e+300,
+    "SORDAT": "20200101",
+    "QUAPOS": 1
+   }
+  },
+  {
+   "source": "attrs",
+   "index": 7,
+   "cls": "DEPARE",
+   "attrs": {
+    "SORDAT": "20200101"
+   }
+  }
+ ],
+ "attrs_no_slot": {
+  "SCAMIN": [
+   22000
+  ],
+  "SORDAT": [
+   "20200101",
+   "20200101"
+  ],
+  "QUAPOS": [
+   1
+  ]
+ },
+ "warnings": [
+  {
+   "kind": "attr-no-nav-slot-preserved",
+   "detail": "SORDAT on 2 input feature(s) has no slot on any class of the chart format; the VALUE is kept in this report (attr_not_written_detail rows / attrs_no_slot), not written to the cell, not silently lost"
+  },
+  {
+   "kind": "attr-no-nav-slot-preserved",
+   "detail": "SCAMIN on 1 input feature(s) has no slot on any class of the chart format; the VALUE is kept in this report (attr_not_written_detail rows / attrs_no_slot), not written to the cell, not silently lost"
+  },
+  {
+   "kind": "attr-no-nav-slot-preserved",
+   "detail": "QUAPOS on 1 input feature(s) has no slot on any class of the chart format; the VALUE is kept in this report (attr_not_written_detail rows / attrs_no_slot), not written to the cell, not silently lost"
+  }
+ ],
+ "extra": {},
+ "plotter_hints": []
+}

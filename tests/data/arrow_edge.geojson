@@ -1,0 +1,1 @@
+{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"s57": "RECTRC", "TRAFIC": 3, "CATTRK": 1, "ORIENT": 90}, "geometry": {"type": "LineString", "coordinates": [[10.98, 54.365], [11.0, 54.365], [11.02, 54.366]]}}]}
