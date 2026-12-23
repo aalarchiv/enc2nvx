@@ -1,0 +1,147 @@
+{
+ "source": "tests/data/wind.geojson",
+ "totals": {
+  "input": 23,
+  "written": 23,
+  "dropped": 0,
+  "skipped": 0,
+  "pending": 0
+ },
+ "by_class": {
+  "DEPARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "OSPARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "PRDARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "LNDMRK": {
+   "input": 17,
+   "written": 17,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "OFSPLF": {
+   "input": 2,
+   "written": 2,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "LIGHTS": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  }
+ },
+ "drops": [],
+ "skipped": [],
+ "class_mappings": [],
+ "attrs_not_written": [
+  "CATLMK",
+  "CATPRA",
+  "CONDTN"
+ ],
+ "attr_not_written_detail": [
+  {
+   "source": "wind",
+   "index": 2,
+   "cls": "PRDARE",
+   "attrs": {
+    "CATPRA": "[9, 8]"
+   }
+  },
+  {
+   "source": "wind",
+   "index": 11,
+   "cls": "LNDMRK",
+   "attrs": {
+    "CATLMK": ""
+   }
+  },
+  {
+   "source": "wind",
+   "index": 12,
+   "cls": "LNDMRK",
+   "attrs": {
+    "CATLMK": "19,"
+   }
+  },
+  {
+   "source": "wind",
+   "index": 13,
+   "cls": "LNDMRK",
+   "attrs": {
+    "CATLMK": "nineteen"
+   }
+  },
+  {
+   "source": "wind",
+   "index": 14,
+   "cls": "LNDMRK",
+   "attrs": {
+    "CATLMK": 300
+   }
+  },
+  {
+   "source": "wind",
+   "index": 15,
+   "cls": "LNDMRK",
+   "attrs": {
+    "CATLMK": "[300]"
+   }
+  },
+  {
+   "source": "wind",
+   "index": 16,
+   "cls": "LNDMRK",
+   "attrs": {
+    "CATLMK": "[]"
+   }
+  },
+  {
+   "source": "wind",
+   "index": 17,
+   "cls": "LNDMRK",
+   "attrs": {
+    "CATLMK": "[1, None]"
+   }
+  },
+  {
+   "source": "wind",
+   "index": 19,
+   "cls": "LNDMRK",
+   "attrs": {
+    "CATLMK": "{'a': 1}"
+   }
+  },
+  {
+   "source": "wind",
+   "index": 21,
+   "cls": "OFSPLF",
+   "attrs": {
+    "CONDTN": "[1, 2]"
+   }
+  }
+ ],
+ "attrs_no_slot": {},
+ "warnings": [
+  {
+   "kind": "overlap",
+   "detail": "2 overlapping area pairs of other classes left as stored (normal S-57 overlays; the engine's layer order paints them, depth over the other areas): DEPARE/OSPARE x1, DEPARE/PRDARE x1"
+  }
+ ],
+ "extra": {},
+ "plotter_hints": []
+}

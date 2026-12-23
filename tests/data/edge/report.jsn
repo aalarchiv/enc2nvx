@@ -1,0 +1,138 @@
+{
+ "source": "tests/data/edge.geojson",
+ "totals": {
+  "input": 11,
+  "written": 6,
+  "dropped": 5,
+  "skipped": 0,
+  "pending": 0
+ },
+ "by_class": {
+  "SOUNDG": {
+   "input": 2,
+   "written": 2,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "COALNE": {
+   "input": 4,
+   "written": 1,
+   "dropped": 3,
+   "skipped": 0
+  },
+  "LNDARE": {
+   "input": 2,
+   "written": 1,
+   "dropped": 1,
+   "skipped": 0
+  },
+  "7": {
+   "input": 1,
+   "written": 0,
+   "dropped": 1,
+   "skipped": 0
+  },
+  "DEPARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "DEPCNT": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  }
+ },
+ "drops": [
+  {
+   "source": "edge",
+   "index": 3,
+   "cls": "LNDARE",
+   "status": "dropped",
+   "reason": "no-geometry",
+   "detail": "geometry type None, no coordinates",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  },
+  {
+   "source": "edge",
+   "index": 4,
+   "cls": "COALNE",
+   "status": "dropped",
+   "reason": "no-geometry",
+   "detail": "geometry type None, no coordinates",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  },
+  {
+   "source": "edge",
+   "index": 5,
+   "cls": "COALNE",
+   "status": "dropped",
+   "reason": "geometry-type",
+   "detail": "geometry type 'GeometryCollection', no coordinates",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  },
+  {
+   "source": "edge",
+   "index": 6,
+   "cls": "7",
+   "status": "dropped",
+   "reason": "unknown-class",
+   "detail": "no class byte in the chart format",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  },
+  {
+   "source": "edge",
+   "index": 10,
+   "cls": "COALNE",
+   "status": "dropped",
+   "reason": "geometry-type",
+   "detail": "geometry type 'Triangle'",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  }
+ ],
+ "skipped": [],
+ "class_mappings": [],
+ "attrs_not_written": [
+  "BIG",
+  "F",
+  "NESTED",
+  "X"
+ ],
+ "attr_not_written_detail": [
+  {
+   "source": "edge",
+   "index": 2,
+   "cls": "COALNE",
+   "attrs": {
+    "X": null,
+    "NESTED": "{'b': [1, 2.0, True], 'a': False}",
+    "BIG": 18446744073709551615,
+    "F": 1e+16
+   }
+  }
+ ],
+ "attrs_no_slot": {},
+ "warnings": [
+  {
+   "kind": "text-in-latin-letters",
+   "detail": "1 text(s) with letters a chart cell cannot store: written in Latin letters, for example \"K\u00f6nigsf\u00f6rde \"Nord\"\n\ud83d\ude00\" as \"K\u00f6nigsf\u00f6rde \"Nord\"\n?\""
+  },
+  {
+   "kind": "letters-lost",
+   "detail": "1 text(s) with letters this program cannot write in Latin letters: written as \"?\": \ud83d\ude00"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "1 part(s) of class DEPARE in overview block (zoom 7..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts)"
+  }
+ ],
+ "extra": {},
+ "plotter_hints": []
+}

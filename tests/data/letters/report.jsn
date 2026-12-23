@@ -1,0 +1,142 @@
+{
+ "source": "tests/data/letters.geojson",
+ "totals": {
+  "input": 14,
+  "written": 13,
+  "dropped": 0,
+  "skipped": 1,
+  "pending": 0
+ },
+ "by_class": {
+  "BOYSPP": {
+   "input": 12,
+   "written": 12,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "DEPARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "SEAARE": {
+   "input": 1,
+   "written": 0,
+   "dropped": 0,
+   "skipped": 1
+  }
+ },
+ "drops": [],
+ "skipped": [
+  {
+   "source": "letters",
+   "index": 13,
+   "cls": "SEAARE",
+   "status": "skipped",
+   "reason": "name-only-area",
+   "detail": "sea area without a name or a text",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {
+    "NOBJNM": "\u0424\u0438\u043d\u0441\u043a\u0438\u0439 \u0437\u0430\u043b\u0438\u0432"
+   }
+  }
+ ],
+ "class_mappings": [],
+ "attrs_not_written": [
+  "NOBJNM"
+ ],
+ "attr_not_written_detail": [
+  {
+   "source": "letters",
+   "index": 2,
+   "cls": "BOYSPP",
+   "attrs": {
+    "NOBJNM": "Shield"
+   }
+  },
+  {
+   "source": "letters",
+   "index": 3,
+   "cls": "BOYSPP",
+   "attrs": {
+    "NOBJNM": "\u0415\u0439\u0441\u043a"
+   }
+  },
+  {
+   "source": "letters",
+   "index": 4,
+   "cls": "BOYSPP",
+   "attrs": {
+    "NOBJNM": "\u041b\u044e\u0431\u0435\u043a"
+   }
+  },
+  {
+   "source": "letters",
+   "index": 8,
+   "cls": "BOYSPP",
+   "attrs": {
+    "NOBJNM": "\u6e2f"
+   }
+  },
+  {
+   "source": "letters",
+   "index": 9,
+   "cls": "BOYSPP",
+   "attrs": {
+    "NOBJNM": "\u017b\u00f3\u0142w"
+   }
+  },
+  {
+   "source": "letters",
+   "index": 10,
+   "cls": "BOYSPP",
+   "attrs": {
+    "NOBJNM": " "
+   }
+  },
+  {
+   "source": "letters",
+   "index": 11,
+   "cls": "BOYSPP",
+   "attrs": {
+    "NOBJNM": "\u041a\u0438\u043b\u044c"
+   }
+  },
+  {
+   "source": "letters",
+   "index": 13,
+   "cls": "SEAARE",
+   "attrs": {
+    "NOBJNM": "\u0424\u0438\u043d\u0441\u043a\u0438\u0439 \u0437\u0430\u043b\u0438\u0432"
+   }
+  }
+ ],
+ "attrs_no_slot": {
+  "NOBJNM": [
+   "Shield",
+   "\u0415\u0439\u0441\u043a",
+   "\u041b\u044e\u0431\u0435\u043a",
+   "\u6e2f",
+   "\u017b\u00f3\u0142w",
+   " ",
+   "\u041a\u0438\u043b\u044c"
+  ]
+ },
+ "warnings": [
+  {
+   "kind": "attr-no-nav-slot-preserved",
+   "detail": "NOBJNM on 8 input feature(s) has no slot on any class of the chart format; the VALUE is kept in this report (attr_not_written_detail rows / attrs_no_slot), not written to the cell, not silently lost"
+  },
+  {
+   "kind": "text-in-latin-letters",
+   "detail": "9 text(s) with letters a chart cell cannot store: written in Latin letters, for example \"\u0412\u044b\u0431\u043e\u0440\u0433 5\" as \"Vyborg 5\", \"\u015awinouj\u015bcie\" as \"Swinoujscie\", \"\u0429\u0438\u0442\" as \"Shield\""
+  },
+  {
+   "kind": "letters-lost",
+   "detail": "2 text(s) with letters this program cannot write in Latin letters: written as \"?\": \u6e2f \ud83d\udea2 \u03a9"
+  }
+ ],
+ "extra": {},
+ "plotter_hints": []
+}

@@ -1,0 +1,16 @@
+[package]
+name = "enc2nvx"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "GPL-3.0-or-later"
+description = "Converts S-57 ENC and GeoJSON chart data into nv2 chart cells"
+publish = false
+
+[dependencies]
+# default features only: the `bindgen` feature would pull clang-sys at build time
+gdal = "0.19"
+blowfish = "0.10"
+# the field set / null test of OGR, which gdal 0.19 does not wrap (src/ogr.rs)
+gdal-sys = "0.12"
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

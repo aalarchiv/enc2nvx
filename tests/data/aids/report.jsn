@@ -1,0 +1,93 @@
+{
+ "source": "tests/data/aids.geojson",
+ "totals": {
+  "input": 42,
+  "written": 42,
+  "dropped": 0,
+  "skipped": 0,
+  "pending": 0
+ },
+ "by_class": {
+  "TOPMAR": {
+   "input": 5,
+   "written": 5,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "LIGHTS": {
+   "input": 20,
+   "written": 20,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "BOYLAT": {
+   "input": 5,
+   "written": 5,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "LNDMRK": {
+   "input": 2,
+   "written": 2,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "BCNSPP": {
+   "input": 3,
+   "written": 3,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "RETRFL": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "DAYMAR": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "FOGSIG": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "RTPBCN": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "LITFLT": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "BOYSAW": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "DEPARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  }
+ },
+ "drops": [],
+ "skipped": [],
+ "class_mappings": [],
+ "attrs_not_written": [],
+ "attr_not_written_detail": [],
+ "attrs_no_slot": {},
+ "warnings": [],
+ "extra": {},
+ "plotter_hints": []
+}

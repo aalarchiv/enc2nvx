@@ -1,0 +1,64 @@
+{
+ "source": "tests/data/distance.geojson",
+ "totals": {
+  "input": 28,
+  "written": 28,
+  "dropped": 0,
+  "skipped": 0,
+  "pending": 0
+ },
+ "by_class": {
+  "DISMAR": {
+   "input": 16,
+   "written": 16,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "BOYLAT": {
+   "input": 8,
+   "written": 8,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "LIGHTS": {
+   "input": 2,
+   "written": 2,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "DEPARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "SEAARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  }
+ },
+ "drops": [],
+ "skipped": [],
+ "class_mappings": [],
+ "attrs_not_written": [],
+ "attr_not_written_detail": [],
+ "attrs_no_slot": {},
+ "warnings": [
+  {
+   "kind": "sea-area-name-only",
+   "detail": "1 sea area(s) (SEAARE): written as their name without an outline, which would look like a limit on the water; areas with an information text keep their shape"
+  },
+  {
+   "kind": "distance-in-km",
+   "detail": "7 distance mark(s) (DISMAR) with a number and no unit: written as kilometres, for example 12.1km"
+  },
+  {
+   "kind": "overlap",
+   "detail": "1 overlapping area pairs of other classes left as stored (normal S-57 overlays; the engine's layer order paints them, depth over the other areas): DEPARE/SEAARE x1"
+  }
+ ],
+ "extra": {},
+ "plotter_hints": []
+}

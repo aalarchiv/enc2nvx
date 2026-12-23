@@ -1,0 +1,60 @@
+{
+ "source": "tests/data/layout.geojson",
+ "totals": {
+  "input": 7,
+  "written": 7,
+  "dropped": 0,
+  "skipped": 0,
+  "pending": 0
+ },
+ "by_class": {
+  "LNDARE": {
+   "input": 3,
+   "written": 3,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "DEPARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "NAVLNE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "BOYLAT": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "LNDMRK": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  }
+ },
+ "drops": [],
+ "skipped": [],
+ "class_mappings": [],
+ "attrs_not_written": [],
+ "attr_not_written_detail": [],
+ "attrs_no_slot": {},
+ "warnings": [
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "1 part(s) of class LNDARE in detail block (zoom 0..6): less than two grid points, not stored there (the feature keeps its other parts)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "2 part(s) of class LNDARE in overview block (zoom 7..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts)"
+  }
+ ],
+ "extra": {},
+ "plotter_hints": []
+}

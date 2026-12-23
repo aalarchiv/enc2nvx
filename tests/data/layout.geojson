@@ -1,0 +1,194 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "s57": "LNDARE",
+    "OBJNAM": "Island"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       11.3,
+       54.4
+      ],
+      [
+       11.4,
+       54.4
+      ],
+      [
+       11.4,
+       54.45
+      ],
+      [
+       11.3,
+       54.45
+      ],
+      [
+       11.3,
+       54.4
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "s57": "DEPARE",
+    "DRVAL1": 2,
+    "DRVAL2": 5
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       11.33,
+       54.3
+      ],
+      [
+       11.36,
+       54.3
+      ],
+      [
+       11.36,
+       54.35
+      ],
+      [
+       11.33,
+       54.35
+      ],
+      [
+       11.33,
+       54.3
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "s57": "NAVLNE",
+    "ORIENT": 90
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      11.2,
+      54.38
+     ],
+     [
+      11.5,
+      54.38
+     ],
+     [
+      11.5,
+      54.36
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "s57": "LNDARE"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       11.2,
+       54.3
+      ],
+      [
+       11.2001,
+       54.3
+      ],
+      [
+       11.2001,
+       54.3001
+      ],
+      [
+       11.2,
+       54.3001
+      ],
+      [
+       11.2,
+       54.3
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "s57": "LNDARE"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       11.25,
+       54.3
+      ],
+      [
+       11.250005,
+       54.3
+      ],
+      [
+       11.250005,
+       54.300005
+      ],
+      [
+       11.25,
+       54.300005
+      ],
+      [
+       11.25,
+       54.3
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "s57": "BOYLAT",
+    "OBJNAM": "Buoy A",
+    "COLOUR": "3"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     11.35,
+     54.37
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "s57": "LNDMRK",
+    "OBJNAM": "Mark",
+    "INFORM": "a note"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     11.36,
+     54.371
+    ]
+   }
+  }
+ ]
+}

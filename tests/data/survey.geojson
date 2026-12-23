@@ -1,0 +1,432 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "s57": "BOYSPP"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     11.05,
+     54.35
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "DRVAL1": 0,
+    "DRVAL2": 1,
+    "s57": "DEPARE"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       11.01,
+       54.33
+      ],
+      [
+       11.08,
+       54.332
+      ],
+      [
+       11.08,
+       54.342
+      ],
+      [
+       11.01,
+       54.339999999999996
+      ],
+      [
+       11.01,
+       54.33
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "VALDCO": 0,
+    "s57": "DEPCNT"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      11.01,
+      54.33
+     ],
+     [
+      11.08,
+      54.332
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "s57": "SOUNDG"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     11.045,
+     54.336,
+     0.4
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "DRVAL1": 1,
+    "DRVAL2": 2,
+    "s57": "DEPARE"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       11.01,
+       54.339999999999996
+      ],
+      [
+       11.08,
+       54.342
+      ],
+      [
+       11.08,
+       54.352
+      ],
+      [
+       11.01,
+       54.349999999999994
+      ],
+      [
+       11.01,
+       54.339999999999996
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "VALDCO": 1,
+    "s57": "DEPCNT"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      11.01,
+      54.339999999999996
+     ],
+     [
+      11.08,
+      54.342
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "s57": "SOUNDG"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     11.045,
+     54.346,
+     1.4
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "DRVAL1": 2,
+    "DRVAL2": 3,
+    "s57": "DEPARE"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       11.01,
+       54.35
+      ],
+      [
+       11.08,
+       54.352000000000004
+      ],
+      [
+       11.08,
+       54.362
+      ],
+      [
+       11.01,
+       54.36
+      ],
+      [
+       11.01,
+       54.35
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "VALDCO": 2,
+    "s57": "DEPCNT"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      11.01,
+      54.35
+     ],
+     [
+      11.08,
+      54.352000000000004
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "s57": "SOUNDG"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     11.045,
+     54.356,
+     2.4
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "DRVAL1": 3,
+    "DRVAL2": 4,
+    "s57": "DEPARE"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       11.01,
+       54.36
+      ],
+      [
+       11.08,
+       54.362
+      ],
+      [
+       11.08,
+       54.372
+      ],
+      [
+       11.01,
+       54.37
+      ],
+      [
+       11.01,
+       54.36
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "VALDCO": 3,
+    "s57": "DEPCNT"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      11.01,
+      54.36
+     ],
+     [
+      11.08,
+      54.362
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "s57": "SOUNDG"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     11.045,
+     54.366,
+     3.4
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "DRVAL1": 4,
+    "DRVAL2": 5,
+    "s57": "DEPARE"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       11.01,
+       54.37
+      ],
+      [
+       11.08,
+       54.372
+      ],
+      [
+       11.08,
+       54.382
+      ],
+      [
+       11.01,
+       54.379999999999995
+      ],
+      [
+       11.01,
+       54.37
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "VALDCO": 4,
+    "s57": "DEPCNT"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      11.01,
+      54.37
+     ],
+     [
+      11.08,
+      54.372
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "s57": "SOUNDG"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     11.045,
+     54.376,
+     4.4
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "DRVAL1": 5,
+    "DRVAL2": 6,
+    "s57": "DEPARE"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       11.01,
+       54.379999999999995
+      ],
+      [
+       11.08,
+       54.382
+      ],
+      [
+       11.08,
+       54.391999999999996
+      ],
+      [
+       11.01,
+       54.38999999999999
+      ],
+      [
+       11.01,
+       54.379999999999995
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "VALDCO": 5,
+    "s57": "DEPCNT"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      11.01,
+      54.379999999999995
+     ],
+     [
+      11.08,
+      54.382
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "s57": "SOUNDG"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     11.045,
+     54.385999999999996,
+     5.4
+    ]
+   }
+  }
+ ]
+}

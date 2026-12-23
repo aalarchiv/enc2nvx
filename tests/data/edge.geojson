@@ -1,0 +1,13 @@
+{"type": "FeatureCollection", "features": [
+ {"type": "Feature", "geometry": {"type": "Point", "coordinates": [10.0525, 54.27125, 3.5]}, "properties": {"s57": "soundg"}},
+ {"type": "Feature", "geometry": {"type": "MultiPoint", "coordinates": [[10.05, 54.27, 2], [10.0505, 54.2705], []]}, "properties": {"class": "SOUNDG", "VALSOU": 1e-05}},
+ {"type": "Feature", "geometry": {"type": "Point", "coordinates": [9.999999995, 54.0025]}, "properties": {"objnam": "K\u00f6nigsf\u00f6rde \"Nord\"\n\ud83d\ude00", "x": null, "nested": {"b": [1, 2.0, true], "a": false}, "big": 18446744073709551615, "f": 1e16}},
+ {"type": "Feature", "geometry": null, "properties": {"s57": "LNDARE"}},
+ {"type": "Feature", "geometry": {"type": "Point", "coordinates": null}, "properties": {}},
+ {"type": "Feature", "geometry": {"type": "GeometryCollection", "geometries": []}, "properties": null},
+ {"type": "Feature", "geometry": {"type": "LineString", "coordinates": [[10.005, 54.01]]}, "properties": {"s57": 7}},
+ {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[10.0, 54.0], [10.005, 54.0], [10.005, 54.005]], [[10.001, 54.001], [10.0015, 54.001], [10.0015, 54.0015], [10.001, 54.001]]]}, "properties": {"s57": "", "class": "depare", "DRVAL1": 0, "drval2": 5.0, "S57": "dup"}},
+ {"type": "Feature", "geometry": {"type": "MultiPolygon", "coordinates": [[[[10.025, 54.025], [10.03, 54.025], [10.03, 54.03], [10.025, 54.025]]], [[[10.035, 54.035], [10.04, 54.035], [10.04, 54.04]]]]}},
+ {"type": "Feature", "geometry": {"type": "MultiLineString", "coordinates": [[[10.005, 54.005], [10.01, 54.01]], [[10.015, 54.015]]]}, "properties": {"s57": "DEPCNT", "VALDCO": 10.25}},
+ {"type": "Feature", "geometry": {"type": "Triangle", "coordinates": [[10.0, 54.0]]}, "properties": {}}
+]}

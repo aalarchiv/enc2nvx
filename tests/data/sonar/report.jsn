@@ -1,0 +1,72 @@
+{
+ "source": "tests/data/sonar.geojson; sonar data: tests/data/survey.geojson",
+ "totals": {
+  "input": 27,
+  "written": 25,
+  "dropped": 0,
+  "skipped": 2,
+  "pending": 0
+ },
+ "by_class": {
+  "LNDARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "DEPARE": {
+   "input": 9,
+   "written": 9,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "DEPCNT": {
+   "input": 7,
+   "written": 7,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "SOUNDG": {
+   "input": 8,
+   "written": 7,
+   "dropped": 0,
+   "skipped": 1
+  },
+  "BOYSPP": {
+   "input": 2,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 1
+  }
+ },
+ "drops": [],
+ "skipped": [
+  {
+   "source": "sonar",
+   "index": 5,
+   "cls": "SOUNDG",
+   "status": "skipped",
+   "reason": "replaced-by-sonar",
+   "detail": "inside the sonar coverage",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  },
+  {
+   "source": "sonar:survey",
+   "index": 0,
+   "cls": "BOYSPP",
+   "status": "skipped",
+   "reason": "not-sonar-data",
+   "detail": "only DEPARE, DEPCNT, SOUNDG are taken from sonar input",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  }
+ ],
+ "class_mappings": [],
+ "attrs_not_written": [],
+ "attr_not_written_detail": [],
+ "attrs_no_slot": {},
+ "warnings": [],
+ "extra": {},
+ "plotter_hints": []
+}

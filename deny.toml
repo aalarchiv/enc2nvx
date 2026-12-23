@@ -1,0 +1,37 @@
+# cargo-deny policy of enc2nvx (GPL-3.0-or-later): only licenses that can be combined with it.
+[graph]
+all-features = false
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unlicense",
+    "CC0-1.0",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.93
+unused-allowed-license = "allow"
+
+# the crate itself (owner decision D1); no other exception without an owner decision
+[[licenses.exceptions]]
+name = "enc2nvx"
+allow = ["GPL-3.0-or-later"]
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+
+[advisories]
+# vulnerabilities are denied everywhere; "unmaintained" is reported for our direct dependencies
+# only (chrono, unmaintained, comes in through gdal and has no replacement there)
+unmaintained = "workspace"

@@ -1,0 +1,168 @@
+{
+ "source": "tests/data/sea_areas.geojson",
+ "totals": {
+  "input": 14,
+  "written": 10,
+  "dropped": 0,
+  "skipped": 4,
+  "pending": 0
+ },
+ "by_class": {
+  "DEPARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "SEAARE": {
+   "input": 12,
+   "written": 8,
+   "dropped": 0,
+   "skipped": 4
+  },
+  "CTSARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  }
+ },
+ "drops": [],
+ "skipped": [
+  {
+   "source": "sea_areas",
+   "index": 4,
+   "cls": "SEAARE",
+   "status": "skipped",
+   "reason": "name-only-area",
+   "detail": "sea area without a name or a text",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {
+    "CATSEA": 5
+   }
+  },
+  {
+   "source": "sea_areas",
+   "index": 7,
+   "cls": "SEAARE",
+   "status": "skipped",
+   "reason": "name-only-area",
+   "detail": "sea area without a name or a text",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  },
+  {
+   "source": "sea_areas",
+   "index": 9,
+   "cls": "SEAARE",
+   "status": "skipped",
+   "reason": "name-only-area",
+   "detail": "sea area without a name or a text",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {
+    "NOBJNM": "Nur national"
+   }
+  },
+  {
+   "source": "sea_areas",
+   "index": 13,
+   "cls": "SEAARE",
+   "status": "skipped",
+   "reason": "name-only-area",
+   "detail": "sea area without a name or a text",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {
+    "TXTDSC": "sea.txt"
+   }
+  }
+ ],
+ "class_mappings": [],
+ "attrs_not_written": [
+  "CATSEA",
+  "INFORM",
+  "NOBJNM",
+  "SCAMIN",
+  "XYZ"
+ ],
+ "attr_not_written_detail": [
+  {
+   "source": "sea_areas",
+   "index": 2,
+   "cls": "SEAARE",
+   "attrs": {
+    "CATSEA": 5
+   }
+  },
+  {
+   "source": "sea_areas",
+   "index": 4,
+   "cls": "SEAARE",
+   "attrs": {
+    "CATSEA": 5
+   }
+  },
+  {
+   "source": "sea_areas",
+   "index": 9,
+   "cls": "SEAARE",
+   "attrs": {
+    "NOBJNM": "Nur national"
+   }
+  },
+  {
+   "source": "sea_areas",
+   "index": 10,
+   "cls": "SEAARE",
+   "attrs": {
+    "NOBJNM": "Beide",
+    "XYZ": 1,
+    "SCAMIN": 90000,
+    "INFORM": ""
+   }
+  },
+  {
+   "source": "sea_areas",
+   "index": 13,
+   "cls": "SEAARE",
+   "attrs": {
+    "TXTDSC": "sea.txt"
+   }
+  }
+ ],
+ "attrs_no_slot": {
+  "NOBJNM": [
+   "Beide"
+  ],
+  "SCAMIN": [
+   90000
+  ]
+ },
+ "warnings": [
+  {
+   "kind": "attr-no-nav-slot-preserved",
+   "detail": "NOBJNM on 2 input feature(s) has no slot on any class of the chart format; the VALUE is kept in this report (attr_not_written_detail rows / attrs_no_slot), not written to the cell, not silently lost"
+  },
+  {
+   "kind": "attr-no-nav-slot-preserved",
+   "detail": "SCAMIN on 1 input feature(s) has no slot on any class of the chart format; the VALUE is kept in this report (attr_not_written_detail rows / attrs_no_slot), not written to the cell, not silently lost"
+  },
+  {
+   "kind": "attr-no-nav-slot-preserved",
+   "detail": "TXTDSC on 1 input feature(s) has no slot on any class of the chart format; the VALUE is kept in this report (attr_not_written_detail rows / attrs_no_slot), not written to the cell, not silently lost"
+  },
+  {
+   "kind": "sea-area-name-only",
+   "detail": "5 sea area(s) (SEAARE): written as their name without an outline, which would look like a limit on the water; areas with an information text keep their shape"
+  },
+  {
+   "kind": "overlap",
+   "detail": "10 overlapping area pairs of other classes left as stored (normal S-57 overlays; the engine's layer order paints them, depth over the other areas): DEPARE/SEAARE x6, CTSARE/SEAARE x3, CTSARE/DEPARE x1"
+  },
+  {
+   "kind": "cell-file-name-8.3",
+   "detail": "cell sea_areas is written as sea_area.nv2: chart file names are 8.3 (old plotters read only 8.3 directory entries); the chart keeps its full name inside"
+  }
+ ],
+ "extra": {},
+ "plotter_hints": []
+}

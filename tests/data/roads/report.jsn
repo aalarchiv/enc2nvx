@@ -1,0 +1,97 @@
+{
+ "source": "tests/data/roads.geojson",
+ "totals": {
+  "input": 10,
+  "written": 10,
+  "dropped": 0,
+  "skipped": 0,
+  "pending": 0
+ },
+ "by_class": {
+  "LNDARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "ROADWY": {
+   "input": 8,
+   "written": 8,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "DEPARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  }
+ },
+ "drops": [],
+ "skipped": [],
+ "class_mappings": [
+  "ROADWY -> roaedg"
+ ],
+ "attrs_not_written": [
+  "CATROA",
+  "CATROD",
+  "NATCON",
+  "catroa"
+ ],
+ "attr_not_written_detail": [
+  {
+   "source": "roads",
+   "index": 5,
+   "cls": "ROADWY",
+   "attrs": {
+    "NATCON": "[6]"
+   }
+  },
+  {
+   "source": "roads",
+   "index": 6,
+   "cls": "ROADWY",
+   "attrs": {
+    "catroa": 300
+   }
+  },
+  {
+   "source": "roads",
+   "index": 7,
+   "cls": "ROADWY",
+   "attrs": {
+    "catroa": "x",
+    "CATROA": 3
+   }
+  },
+  {
+   "source": "roads",
+   "index": 9,
+   "cls": "DEPARE",
+   "attrs": {
+    "CATROD": 1
+   }
+  }
+ ],
+ "attrs_no_slot": {
+  "CATROD": [
+   1
+  ]
+ },
+ "warnings": [
+  {
+   "kind": "attr-no-nav-slot-preserved",
+   "detail": "CATROD on 1 input feature(s) has no slot on any class of the chart format; the VALUE is kept in this report (attr_not_written_detail rows / attrs_no_slot), not written to the cell, not silently lost"
+  },
+  {
+   "kind": "road-outline",
+   "detail": "5 road area(s) (ROADWY): written as their outline, because a plotter draws roads only as lines; the road category sets the colour"
+  },
+  {
+   "kind": "overlap",
+   "detail": "2 overlapping area pairs of other classes left as stored (normal S-57 overlays; the engine's layer order paints them, depth over the other areas): LNDARE/ROADWY x2"
+  }
+ ],
+ "extra": {},
+ "plotter_hints": []
+}
