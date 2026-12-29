@@ -35,6 +35,7 @@ pub mod geojson;
 pub mod geos;
 mod labels;
 pub mod layout;
+mod limits;
 mod ogr;
 pub mod par;
 pub mod prepare;

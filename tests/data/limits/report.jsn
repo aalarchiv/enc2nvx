@@ -1,0 +1,86 @@
+{
+ "source": "tests/data/limits.geojson",
+ "totals": {
+  "input": 17,
+  "written": 17,
+  "dropped": 0,
+  "skipped": 0,
+  "pending": 0
+ },
+ "by_class": {
+  "DEPARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "LNDARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "COALNE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "CBLARE": {
+   "input": 2,
+   "written": 2,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "RESARE": {
+   "input": 4,
+   "written": 4,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "MIPARE": {
+   "input": 2,
+   "written": 2,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "TESARE": {
+   "input": 2,
+   "written": 2,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "ADMARE": {
+   "input": 2,
+   "written": 2,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "FAIRWY": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "M_COVR": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  }
+ },
+ "drops": [],
+ "skipped": [],
+ "class_mappings": [],
+ "attrs_not_written": [],
+ "attr_not_written_detail": [],
+ "attrs_no_slot": {},
+ "warnings": [
+  {
+   "kind": "overlap",
+   "detail": "15 overlapping area pairs of other classes left as stored (normal S-57 overlays; the engine's layer order paints them, depth over the other areas): DEPARE/RESARE x4, CBLARE/DEPARE x2, DEPARE/MIPARE x2, DEPARE/TESARE x2, ADMARE/DEPARE x2"
+  }
+ ],
+ "extra": {},
+ "plotter_hints": []
+}

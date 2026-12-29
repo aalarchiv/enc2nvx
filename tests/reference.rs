@@ -156,6 +156,13 @@ fn texts() {
     check("texts", "texts", &Options::default());
 }
 
+/// The outline of an area: not drawn along the shore, on the tile border, between two areas of one
+/// zone and at the end of the charted data; drawn everywhere else.
+#[test]
+fn limits() {
+    check("limits", "limits", &Options::default());
+}
+
 /// The self-check passes the unsealed image and rejects it with a broken offset, reference or
 /// length.
 #[test]

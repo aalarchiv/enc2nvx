@@ -195,6 +195,8 @@ Details for those who want to know why a chart looks as it does.
   room. The value is always there when you tap the object.
 * **Clearances and depths are never written better than they are**: the chart format stores 0.1 m, so a clearance of 5.98 m
   becomes 5.9 m, not 6.0 m.
+* **Limits of zones** (cable, restricted, anchorage, military areas and others) are drawn only where they are a limit: not along the
+  shore, not between two areas of one zone and not where the source chart ends.
 * **Roads** given as areas are written as their outline, because plotters draw roads only as lines. The category of
   the road (`CATROD`) sets the colour. Like wind turbines, roads show only with all chart details on.
 * **Sea areas** are written as their name only. Plotters would draw an outline around them that looks like a limit.

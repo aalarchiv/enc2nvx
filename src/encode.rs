@@ -13,6 +13,7 @@ use crate::band::Band;
 use crate::dateline::{self, wrap};
 use crate::feature::{Prim, Value};
 use crate::layout::{bbox, Block, CardLayout, LFeature, Layer, Part};
+use crate::limits::{self, Key, Limits, Piece, G};
 use crate::{seal, tables};
 
 /// Grid points per geometry record (u16 counts).
@@ -21,6 +22,8 @@ const MAX_PART: usize = 0xFFFF;
 const CHUNK_OVERLAP: usize = 1;
 /// Bit 31 of a geometry reference: the record starts a ring or polyline.
 const REF_NEW: u32 = 0x8000_0000;
+/// Bit 30: the record feeds the fill of its area and is not drawn ([`crate::limits`]).
+const REF_FILL: u32 = 0x4000_0000;
 /// The id of a file's first block; ids below are reserved.
 const BLOCK_ID: u32 = 14;
 /// Side of a point grid cell in world units.
@@ -201,13 +204,18 @@ fn encode_record(g: &[(u16, u16)], out: &mut Vec<u8>) {
 /// One record of a stored part: (offset in the stream, grid bbox).
 type Chunk = (usize, (u16, u16, u16, u16));
 
+/// A piece of a part: the number of points before it, its length, first and last point.
+type PieceKey = (usize, usize, G, G);
+/// A part by identity, and the piece of it.
+type PartKey = (*const Vec<(f64, f64)>, Option<PieceKey>);
+
 /// The geometry message of a block under construction.
 struct Geo {
     rect: (i64, i64, i64, i64),
     a: i64,
     stream: Vec<u8>,
-    /// part (by identity) -> its records: a shared part is stored once
-    shared: HashMap<*const Vec<(f64, f64)>, Vec<Chunk>>,
+    /// part (by identity) and piece of it -> its records: a shared part is stored once
+    shared: HashMap<PartKey, Vec<Chunk>>,
 }
 
 impl Geo {
@@ -228,19 +236,34 @@ impl Geo {
         (gx.clamp(0, n) as u16, gy.clamp(0, n) as u16)
     }
 
-    /// Store a part (unless it is stored already) -> its records; none for a degenerate part.
-    fn add(&mut self, part: &Part) -> Vec<Chunk> {
-        let key = std::sync::Arc::as_ptr(part);
-        if let Some(r) = self.shared.get(&key) {
-            return r.clone();
-        }
-        let mut g: Vec<(u16, u16)> = Vec::with_capacity(part.len());
+    /// The grid points of a part, without repeated ones.
+    fn points(&self, part: &Part) -> Vec<G> {
+        let mut g: Vec<G> = Vec::with_capacity(part.len());
         for &(x, y) in part.iter() {
             let q = self.to_grid(x, y);
             if g.last() != Some(&q) {
                 g.push(q);
             }
         }
+        g
+    }
+
+    /// Store a part, or a piece of it (`piece`: the number of points before it and its points),
+    /// unless it is stored already -> its records; none for a degenerate part.
+    fn add(&mut self, part: &Part, piece: Option<(usize, &[G])>) -> Vec<Chunk> {
+        let id = piece.map(|(n, p)| (n, p.len(), p[0], p[p.len() - 1]));
+        let key = (std::sync::Arc::as_ptr(part), id);
+        if let Some(r) = self.shared.get(&key) {
+            return r.clone();
+        }
+        let whole;
+        let g = match piece {
+            Some((_, p)) => p,
+            None => {
+                whole = self.points(part);
+                &whole
+            }
+        };
         let step = if g.len() > MAX_PART {
             MAX_PART - CHUNK_OVERLAP
         } else {
@@ -386,7 +409,61 @@ fn blob(byte: u8, f: &LFeature, mask: &Mask) -> Result<Vec<u8>, WriteError> {
 // ---------------------------------------------------------------------------------------------
 // records
 
-/// A 0x18 (area) / 0x20 (line) record; nothing when no part has two grid points.
+/// The zones of a block: (layer, feature) -> what makes it one zone with others, the number of
+/// its first ring.
+type Zones = HashMap<(usize, usize), (Key, usize)>;
+
+fn block_limits(
+    blk: &Block,
+    masks: &[BTreeMap<u8, Mask>],
+    geo: &Geo,
+) -> Result<(Limits, Zones), WriteError> {
+    let mut lim = Limits::new((geo.a - 1) as u16);
+    let mut zones = Zones::new();
+    for (li, (l, m)) in blk.layers.iter().zip(masks).enumerate() {
+        for (fi, &i) in l.feats.iter().enumerate() {
+            let f = &blk.feats[i];
+            if f.prim != Prim::Area || !limits::is_zone(&f.cls) {
+                continue;
+            }
+            let byte = byte_of(f)?;
+            let attrs = match m.get(&byte) {
+                Some(mask) if !limits::is_one_zone(&f.cls) => blob(byte, f, mask)?,
+                _ => Vec::new(),
+            };
+            let key = (li, byte, attrs);
+            let first = lim.add_zone(&key, f.parts.iter().map(|p| geo.points(p)).collect());
+            zones.insert((li, fi), (key, first));
+        }
+    }
+    if !zones.is_empty() {
+        for f in blk
+            .layers
+            .iter()
+            .flat_map(|l| &l.feats)
+            .map(|&i| &blk.feats[i])
+        {
+            let shore = match f.prim {
+                Prim::Line => limits::is_shore_line(&f.cls),
+                Prim::Area => {
+                    f.cls == "LNDARE"
+                        || (f.cls == "M_COVR" && !f.attrs.iter().any(|(k, _)| k == limits::EXTENT))
+                }
+                Prim::Point => false,
+            };
+            if shore {
+                for p in &f.parts {
+                    lim.add_shore(&geo.points(p));
+                }
+            }
+        }
+    }
+    Ok((lim, zones))
+}
+
+/// A 0x18 (area) / 0x20 (line) record; nothing when no part has two grid points.  `outline`: the
+/// pieces of a ring of the area that are drawn or only filled.
+#[allow(clippy::too_many_arguments)]
 fn feature_record(
     geo: &mut Geo,
     f: &LFeature,
@@ -394,14 +471,28 @@ fn feature_record(
     zoom: u8,
     mask: &Mask,
     base: usize,
+    outline: &dyn Fn(&[G], usize) -> Vec<Piece>,
     out: &mut Vec<u8>,
 ) -> Result<(), WriteError> {
     let blob = blob(byte, f, mask)?;
     let mut refs: Vec<u32> = Vec::new();
     let mut bx: Option<(u16, u16, u16, u16)> = None;
-    for part in &f.parts {
-        for (ci, (off, b)) in geo.add(part).into_iter().enumerate() {
-            refs.push((base + off) as u32 | if ci == 0 { REF_NEW } else { 0 });
+    for (k, part) in f.parts.iter().enumerate() {
+        let mut rows: Vec<(Chunk, u32)> = Vec::new();
+        if f.prim == Prim::Area {
+            let pieces = outline(&geo.points(part), k);
+            let mut n = 0;
+            for p in &pieces {
+                let piece = (pieces.len() > 1).then_some((n, p.points.as_slice()));
+                let flag = if p.hidden { REF_FILL } else { 0 };
+                rows.extend(geo.add(part, piece).into_iter().map(|c| (c, flag)));
+                n += p.points.len() - 1;
+            }
+        } else {
+            rows.extend(geo.add(part, None).into_iter().map(|c| (c, 0)));
+        }
+        for (ci, ((off, b), flag)) in rows.into_iter().enumerate() {
+            refs.push((base + off) as u32 | flag | if ci == 0 { REF_NEW } else { 0 });
             bx = Some(match bx {
                 None => b,
                 Some(a) => (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)),
@@ -855,8 +946,9 @@ fn block_body<'a>(
 ) -> Result<Vec<LayerBody<'a>>, WriteError> {
     let zoom = zoom_byte(&blk.plan.band)?;
     let none: Mask = (0, 0, Vec::new());
+    let (lim, zones) = block_limits(blk, masks, geo)?;
     let mut rows = Vec::new();
-    for (l, m) in blk.layers.iter().zip(masks) {
+    for (li, (l, m)) in blk.layers.iter().zip(masks).enumerate() {
         let mut body = Vec::new();
         let fs: Vec<&LFeature> = l.feats.iter().map(|&i| &blk.feats[i]).collect();
         if l.f7 == Some(LABEL) {
@@ -871,10 +963,13 @@ fn block_body<'a>(
         } else if l.typ & 3 == 0 {
             point_layer(&fs, zoom, m, blk.plan.bbox, &mut body)?;
         } else {
-            for f in &fs {
+            for (fi, f) in fs.iter().enumerate() {
                 let byte = byte_of(f)?;
                 let mask = m.get(&byte).unwrap_or(&none);
-                feature_record(geo, f, byte, zoom, mask, base, &mut body)?;
+                let zone = zones.get(&(li, fi));
+                let outline =
+                    |g: &[G], k: usize| lim.pieces(g, zone.map(|(key, first)| (key, first + k)));
+                feature_record(geo, f, byte, zoom, mask, base, &outline, &mut body)?;
             }
         }
         if !body.is_empty() {

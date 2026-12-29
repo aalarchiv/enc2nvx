@@ -913,7 +913,10 @@ fn prepare_blocks(
                         (c.0, c.3),
                         (c.0, c.1),
                     ])],
-                    attrs: vec![("CATCOV".into(), Value::Int(1))],
+                    attrs: vec![
+                        ("CATCOV".into(), Value::Int(1)),
+                        (crate::limits::EXTENT.into(), Value::Bool(true)),
+                    ],
                     row: None,
                 });
             }

@@ -594,12 +594,12 @@ pub(crate) fn place(
                 .chain(spots_of(r.kind))
                 .copied()
                 .find(|s| space.free(text_box(at, r.chars, *s), at));
+            if spot.is_none() && r.kind == "clearance" && level <= kind_of(r.kind).1 {
+                // a clearance is never left out
+                spot = r.spots.last().or(spots_of(r.kind).first()).copied();
+            }
             if spot.is_none() && level == zmax {
-                if r.kind == "clearance" && zmax <= kind_of(r.kind).1 {
-                    spot = Some(spots_of(r.kind)[0]); // a clearance is never left out
-                } else {
-                    *lost.entry(r.kind.to_string()).or_insert(0) += 1;
-                }
+                *lost.entry(r.kind.to_string()).or_insert(0) += 1;
             }
             let Some(s) = spot else { return false };
             space.add(text_box(at, r.chars, s), None);
