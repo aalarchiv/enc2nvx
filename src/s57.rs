@@ -227,6 +227,9 @@ pub fn read_cell(path: &Path, updates: &[PathBuf]) -> Result<Cell, InputError> {
     if is_senc(path) {
         return crate::senc::read_cell(path);
     }
+    let bytes = std::fs::read(path).map_err(|e| InputError(e.to_string()))?;
+    crate::updates::check_units(&bytes).map_err(InputError)?;
+    drop(bytes);
     let copy = Staged::new(path, updates).map_err(InputError)?;
     read_s57(copy.cell())
 }

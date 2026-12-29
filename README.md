@@ -167,6 +167,11 @@ Details for those who want to know why a chart looks as it does.
   an unreadable one is left out; use this if an old chart is better than none. A checksum is
   compared when the `CATALOG.031` of the exchange set is there. Without it, a cell that was cut off is
   noticed only if the cell states how many records it has; some producers leave that empty.
+* **Units**: a cell must have its depths and heights in metres, as every ENC does. One in feet or
+  fathoms is refused; with `--ignore-errors` it is left out.
+* **Very small objects**: an object smaller than the finest step of the map tiles that hold it is drawn one
+  step long, so it is not lost; the report counts them (`enlarged-to-grid`). Only a depth area that small is
+  left out: enlarged, it could cover land.
 * **GeoJSON**: the property `s57` (or `class`) names the S-57 class, the other properties are its
   attributes; the third coordinate of a point is its depth.
   A list attribute such as `COLOUR` or `CATLMK` may be `[4, 1]`, `"4,1"` or a single number.

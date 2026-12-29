@@ -103,6 +103,33 @@ fn ident(b: &[u8], whole: bool) -> Option<Ident> {
     })
 }
 
+/// An error when the cell says (field DSPM: DUNI, HUNI) that its depths or heights are not in
+/// metres.  An ENC always is in metres; feet read as metres would show three times the depth and
+/// the clearance there is.  DSPM is one of the first records; a cell without it passes.
+pub fn check_units(b: &[u8]) -> Result<(), String> {
+    let mut p = 0;
+    for _ in 0..8 {
+        let rec = b.get(p..p + 5).and_then(int).and_then(|n| b.get(p..p + n));
+        let Some(recs) = rec.and_then(records) else {
+            return Ok(());
+        };
+        // the first record (leader L) only describes the fields
+        let data = recs.iter().filter(|(l, _)| *l == b'D');
+        let mut units = data.filter_map(|(_, f)| field(f, b"DSPM")?.get(12..14));
+        if let Some(&[d, h]) = units.next() {
+            return if (d, h) == (1, 1) {
+                Ok(())
+            } else {
+                Err(format!(
+                    "its depths and heights are not both in metres (DSPM: DUNI {d}, HUNI {h})"
+                ))
+            };
+        }
+        p += rec.map_or(0, <[u8]>::len);
+    }
+    Ok(())
+}
+
 /// Fewer records in a base cell than its DSSI field says: the file is cut off (between two
 /// records, which GDAL does not notice).  Some producers leave the counts 0; then this says
 /// nothing.  None: complete, or it cannot be told.
@@ -543,6 +570,24 @@ mod tests {
 
     fn up(edition: usize, n: usize) -> (usize, Vec<u8>) {
         (n, data_set(edition, n, "20250601"))
+    }
+
+    #[test]
+    fn only_metres_are_accepted() {
+        let cell = |d: char, h: char| {
+            let mut b = record('L', "DSPM", "1600;&   Data set parameter field");
+            b.extend(data_set(1, 0, "20260101"));
+            let body = format!("123456789012{d}{h}\u{1}");
+            b.extend(record('D', "DSPM", &body));
+            b
+        };
+        assert_eq!(check_units(&cell('\u{1}', '\u{1}')), Ok(()));
+        for (d, h) in [('\u{1}', '\u{2}'), ('\u{3}', '\u{1}'), ('\0', '\0')] {
+            assert!(check_units(&cell(d, h)).unwrap_err().contains("not both"));
+        }
+        // no such field, no records: other checks judge these
+        assert_eq!(check_units(&data_set(1, 0, "20260101")), Ok(()));
+        assert_eq!(check_units(b"not a cell"), Ok(()));
     }
 
     #[test]

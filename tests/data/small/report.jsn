@@ -1,0 +1,201 @@
+{
+ "source": "tests/data/small.geojson",
+ "totals": {
+  "input": 20,
+  "written": 19,
+  "dropped": 1,
+  "skipped": 0,
+  "pending": 0
+ },
+ "by_class": {
+  "DEPARE": {
+   "input": 2,
+   "written": 1,
+   "dropped": 1,
+   "skipped": 0
+  },
+  "BRIDGE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "CBLSUB": {
+   "input": 9,
+   "written": 9,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "LNDARE": {
+   "input": 2,
+   "written": 2,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "PIPSOL": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "SLCONS": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "OBSTRN": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "RESARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "SEAARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "DYKCON": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  }
+ },
+ "drops": [
+  {
+   "source": "small",
+   "index": 4,
+   "cls": "DEPARE",
+   "status": "dropped",
+   "reason": "collapsed-on-grid",
+   "detail": "no part with two grid points left in any block",
+   "attrs_not_written": [],
+   "attrs_not_written_detail": {}
+  }
+ ],
+ "skipped": [],
+ "class_mappings": [],
+ "attrs_not_written": [],
+ "attr_not_written_detail": [],
+ "attrs_no_slot": {},
+ "warnings": [
+  {
+   "kind": "sea-area-name-only",
+   "detail": "1 sea area(s) (SEAARE): written as their name without an outline, which would look like a limit on the water; areas with an information text keep their shape"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "1 part(s) of class BRIDGE in detail block (zoom 0..6): less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "1 part(s) of class BRIDGE in overview block (zoom 7..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "6 part(s) of class CBLSUB in detail block (zoom 0..6): less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "9 part(s) of class CBLSUB in overview block (zoom 7..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "1 part(s) of class DEPARE in detail block (zoom 0..6): less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "1 part(s) of class DEPARE in overview block (zoom 7..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "1 part(s) of class DYKCON in detail block (zoom 0..6): less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "1 part(s) of class DYKCON in overview block (zoom 7..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "2 part(s) of class LNDARE in detail block (zoom 0..6): less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "2 part(s) of class LNDARE in overview block (zoom 7..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "1 part(s) of class OBSTRN in detail block (zoom 0..6): less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "1 part(s) of class OBSTRN in overview block (zoom 7..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "3 part(s) of class PIPSOL in detail block (zoom 0..6): less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "3 part(s) of class PIPSOL in overview block (zoom 7..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "1 part(s) of class RESARE in detail block (zoom 0..6): less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "1 part(s) of class RESARE in overview block (zoom 7..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "1 part(s) of class SLCONS in detail block (zoom 0..6): less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "part-collapsed-in-block",
+   "detail": "1 part(s) of class SLCONS in overview block (zoom 7..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "enlarged-to-grid",
+   "detail": "1 object(s) of class BRIDGE smaller than one grid step of the finest block at their place: stored one grid step long, so they are not lost"
+  },
+  {
+   "kind": "enlarged-to-grid",
+   "detail": "6 object(s) of class CBLSUB smaller than one grid step of the finest block at their place: stored one grid step long, so they are not lost"
+  },
+  {
+   "kind": "enlarged-to-grid",
+   "detail": "1 object(s) of class DYKCON smaller than one grid step of the finest block at their place: stored one grid step long, so they are not lost"
+  },
+  {
+   "kind": "enlarged-to-grid",
+   "detail": "2 object(s) of class LNDARE smaller than one grid step of the finest block at their place: stored one grid step long, so they are not lost"
+  },
+  {
+   "kind": "enlarged-to-grid",
+   "detail": "1 object(s) of class OBSTRN smaller than one grid step of the finest block at their place: stored one grid step long, so they are not lost"
+  },
+  {
+   "kind": "enlarged-to-grid",
+   "detail": "1 object(s) of class PIPSOL smaller than one grid step of the finest block at their place: stored one grid step long, so they are not lost"
+  },
+  {
+   "kind": "enlarged-to-grid",
+   "detail": "1 object(s) of class RESARE smaller than one grid step of the finest block at their place: stored one grid step long, so they are not lost"
+  },
+  {
+   "kind": "enlarged-to-grid",
+   "detail": "1 object(s) of class SLCONS smaller than one grid step of the finest block at their place: stored one grid step long, so they are not lost"
+  }
+ ],
+ "extra": {},
+ "plotter_hints": []
+}

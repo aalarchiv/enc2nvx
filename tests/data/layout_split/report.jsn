@@ -48,7 +48,7 @@
  "warnings": [
   {
    "kind": "part-collapsed-in-block",
-   "detail": "2 part(s) of class LNDARE in overview block (zoom 6..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts)"
+   "detail": "2 part(s) of class LNDARE in overview block (zoom 6..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
   },
   {
    "kind": "cell-file-name-8.3",

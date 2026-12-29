@@ -997,7 +997,7 @@ fn prepare_blocks(
             "part-collapsed-in-block",
             format!(
                 "{n} part(s) of class {cls} in {wher}: less than two grid points, not stored there \
-                 (the feature keeps its other parts)"
+                 (the feature keeps its other parts, or see enlarged-to-grid)"
             ),
         );
     }
@@ -1030,18 +1030,122 @@ fn truthy(v: &Value) -> bool {
     }
 }
 
-/// Mark dropped `collapsed-on-grid` every input feature of which no part is in any block.
-fn account_collapsed(blocks: &[Block], feats: &[&LFeature], rep: &mut Report) {
+/// Does the block's grid keep a part of the feature?  Two different grid points are needed (the
+/// rule of the encoder); a point is always kept.
+fn on_grid(f: &LFeature, r: Rect, a: i64) -> bool {
+    f.prim == Prim::Point
+        || f.parts.iter().any(|part| {
+            let mut g = part.iter().map(|&(x, y)| to_grid(r, a, x, y));
+            g.next().is_some_and(|first| g.any(|q| q != first))
+        })
+}
+
+/// The report rows of which a block stores an object, or the name of a name-only object.  The text
+/// beside an object is not the object.
+fn stored_rows(blocks: &[Block]) -> HashSet<usize> {
     let mut seen = HashSet::new();
     for b in blocks {
+        let r = rect_of(&b.plan);
         for l in &b.layers {
             for &i in &l.feats {
-                if let Some(r) = b.feats[i].row {
-                    seen.insert(r);
+                let f = &b.feats[i];
+                if let Some(row) = f.row {
+                    if !seen.contains(&row)
+                        && if l.f7 == Some(0xC9) {
+                            f.name_only()
+                        } else {
+                            on_grid(f, r, b.plan.a)
+                        }
+                    {
+                        seen.insert(row);
+                    }
                 }
             }
         }
     }
+    seen
+}
+
+/// Classes that are never enlarged: water must not be drawn over land, and the coverage stays
+/// what it is.
+const NOT_ENLARGED: [&str; 3] = ["DEPARE", "DRGARE", "M_COVR"];
+
+/// The smallest storable geometry at the place of a feature that falls on one grid point: a line
+/// of one grid step in the direction of the line, or a square of one step.
+fn smallest_shape(f: &LFeature, r: Rect, a: i64) -> Vec<Part> {
+    let part = &f.parts[0];
+    let (first, last) = (part[0], part[part.len() - 1]);
+    let (gx, gy) = to_grid(r, a, first.0, first.1);
+    let next = |g: i64| if g < a - 1 { g + 1 } else { g - 1 };
+    let (x, y) = (next(gx), next(gy));
+    let grid = if f.prim == Prim::Area {
+        vec![(gx, gy), (x, gy), (x, y), (gx, y), (gx, gy)]
+    } else if (last.0 - first.0).abs() >= (last.1 - first.1).abs() {
+        vec![(gx, gy), (x, gy)]
+    } else {
+        vec![(gx, gy), (gx, y)]
+    };
+    let n = (a - 1) as f64;
+    let (sx, sy) = ((r.2 - r.0) / n, (r.3 - r.1) / n);
+    let world = |(i, j): (i64, i64)| (r.0 + i as f64 * sx, r.1 + j as f64 * sy);
+    vec![Arc::new(grid.into_iter().map(world).collect())]
+}
+
+/// Every object that no block stores because it is smaller than one grid step is given its
+/// smallest storable shape in the blocks of the finest zoom levels that hold it.
+fn enlarge_lost(blocks: &mut [Block], seen: &mut HashSet<usize>, rep: &mut Report) {
+    let mut finest: HashMap<usize, i64> = HashMap::new();
+    let mut places = Vec::new();
+    for (k, b) in blocks.iter().enumerate() {
+        let objects = b.layers.iter().enumerate();
+        let objects = objects.filter(|(_, l)| l.f7 != Some(0xC9));
+        for (at, &i) in
+            objects.flat_map(|(li, l)| l.feats.iter().enumerate().map(move |(n, i)| ((li, n), i)))
+        {
+            let f = &b.feats[i];
+            let Some(row) = f.row else { continue };
+            if seen.contains(&row)
+                || NOT_ENLARGED.contains(&f.cls.as_str())
+                || rep.rows[row].status != Status::Written
+            {
+                continue;
+            }
+            let z = finest.entry(row).or_insert(b.plan.band.zmax);
+            *z = b.plan.band.zmax.min(*z);
+            places.push((k, at, i, row));
+        }
+    }
+    let mut done = HashSet::new();
+    let mut count: BTreeMap<String, usize> = BTreeMap::new();
+    for (k, (li, n), i, row) in places {
+        let b = &mut blocks[k];
+        if b.plan.band.zmax != finest[&row] || !done.insert((k, row)) {
+            continue;
+        }
+        // a feature of its own: the name keeps the place of the original
+        let parts = smallest_shape(&b.feats[i], rect_of(&b.plan), b.plan.a);
+        b.layers[li].feats[n] = b.feats.len();
+        b.feats.push(b.feats[i].with_parts(parts));
+        if seen.insert(row) {
+            *count.entry(b.feats[i].cls.clone()).or_insert(0) += 1;
+        }
+    }
+    for (cls, n) in count {
+        rep.warn(
+            "enlarged-to-grid",
+            format!(
+                "{n} object(s) of class {cls} smaller than one grid step of the finest block at \
+                 their place: stored one grid step long, so they are not lost"
+            ),
+        );
+    }
+}
+
+/// Enlarge the objects no block stores; mark dropped `collapsed-on-grid` every input feature of
+/// which no block stores a part even then.
+fn account_collapsed(blocks: &mut [Block], feats: &[&LFeature], rep: &mut Report) {
+    let mut seen = stored_rows(blocks);
+    enlarge_lost(blocks, &mut seen, rep);
     for f in feats {
         if let Some(r) = f.row {
             if !seen.contains(&r) && rep.rows[r].status == Status::Written {
@@ -1215,7 +1319,7 @@ pub fn card_layout(
         f64::NEG_INFINITY,
     );
     let grow = |a: BBox, b: BBox| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3));
-    let (blocks, extent) = if multi_band {
+    let (mut blocks, extent) = if multi_band {
         let g = crate::geos::Geos::new();
         let mut blocks = Vec::new();
         let mut ex = EMPTY;
@@ -1327,7 +1431,7 @@ pub fn card_layout(
             f.name = sonar_basename(&base, &mut used) + ".nv3";
         }
     }
-    account_collapsed(&blocks, &allf, rep);
+    account_collapsed(&mut blocks, &allf, rep);
     Ok(CardLayout {
         sonar: is_sonar,
         files,

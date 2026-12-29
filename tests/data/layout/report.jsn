@@ -48,11 +48,15 @@
  "warnings": [
   {
    "kind": "part-collapsed-in-block",
-   "detail": "1 part(s) of class LNDARE in detail block (zoom 0..6): less than two grid points, not stored there (the feature keeps its other parts)"
+   "detail": "1 part(s) of class LNDARE in detail block (zoom 0..6): less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
   },
   {
    "kind": "part-collapsed-in-block",
-   "detail": "2 part(s) of class LNDARE in overview block (zoom 7..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts)"
+   "detail": "2 part(s) of class LNDARE in overview block (zoom 7..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
+  },
+  {
+   "kind": "enlarged-to-grid",
+   "detail": "1 object(s) of class LNDARE smaller than one grid step of the finest block at their place: stored one grid step long, so they are not lost"
   }
  ],
  "extra": {},

@@ -130,7 +130,7 @@
   },
   {
    "kind": "part-collapsed-in-block",
-   "detail": "1 part(s) of class DEPARE in overview block (zoom 7..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts)"
+   "detail": "1 part(s) of class DEPARE in overview block (zoom 7..11), which keeps no part below one grid step: less than two grid points, not stored there (the feature keeps its other parts, or see enlarged-to-grid)"
   }
  ],
  "extra": {},

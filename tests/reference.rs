@@ -163,6 +163,12 @@ fn limits() {
     check("limits", "limits", &Options::default());
 }
 
+/// Objects below one grid step are stored one step long; a depth area of that size is left out.
+#[test]
+fn small() {
+    check("small", "small", &Options::default());
+}
+
 /// The self-check passes the unsealed image and rejects it with a broken offset, reference or
 /// length.
 #[test]
