@@ -186,6 +186,15 @@ Details for those who want to know why a chart looks as it does.
   the national name (`NOBJNM`) if that has only such letters. Otherwise it is written in Latin letters: Russian by
   BGN/PCGN ("Vyborg"), Polish, Czech and similar letters without their marks ("Swinoujscie"). The report gives
   examples and names letters that could only be written as `?`. The table is `data/letters.tsv`.
+* **Clearances, depths, names and bottom types as text**: a plotter draws no text from an attribute, so the converter writes
+  the texts into the chart, with the wording of the IHO S-101 portrayal as the guide: the clearance of bridges and
+  overhead cables (`H=18MT`, bridges that open `CLOSED=3.9MT OPEN=20MT`), the depth of wrecks, rocks and obstructions
+  (`7.9MT`), the dredged depth, names of buoys, beacons, lights and landmarks, the kind of bottom (`S`, `Wd`) and light
+  descriptions (`Fl(2) R 9s`). The clearance stands where the bridge crosses the water. Texts are left out where they would
+  cover each other, the lowest clearance and the shallowest depth come first; the report counts texts without
+  room. The value is always there when you tap the object.
+* **Clearances and depths are never written better than they are**: the chart format stores 0.1 m, so a clearance of 5.98 m
+  becomes 5.9 m, not 6.0 m.
 * **Roads** given as areas are written as their outline, because plotters draw roads only as lines. The category of
   the road (`CATROD`) sets the colour. Like wind turbines, roads show only with all chart details on.
 * **Sea areas** are written as their name only. Plotters would draw an outline around them that looks like a limit.

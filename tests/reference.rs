@@ -150,6 +150,12 @@ fn layout_split() {
     check("layout", "layout_split", &o);
 }
 
+/// Clearances, depths, names, kinds of bottom and lights as text; values cut to the safe side.
+#[test]
+fn texts() {
+    check("texts", "texts", &Options::default());
+}
+
 /// The self-check passes the unsealed image and rejects it with a broken offset, reference or
 /// length.
 #[test]

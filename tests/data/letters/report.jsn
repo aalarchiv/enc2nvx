@@ -135,6 +135,10 @@
   {
    "kind": "letters-lost",
    "detail": "2 text(s) with letters this program cannot write in Latin letters: written as \"?\": \u6e2f \ud83d\udea2 \u03a9"
+  },
+  {
+   "kind": "text-without-room",
+   "detail": "3 text(s) of kind aid: no room beside other texts and symbols, not drawn; the object keeps the value"
   }
  ],
  "extra": {},

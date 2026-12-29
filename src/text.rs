@@ -87,6 +87,14 @@ pub fn latin(text: &str) -> (String, Vec<char>) {
     (out, lost)
 }
 
+/// The words of a text with one space between them (Python's `" ".join(s.split())`).
+pub(crate) fn words(s: &str) -> String {
+    s.split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// The name of a point object as it is stored.  A tap on the chart shows it without its last letter
 /// for every letter outside ASCII ("Lübeck" -> "Lübec"), so as many spaces follow.
 pub(crate) fn whole_name(name: &str) -> String {

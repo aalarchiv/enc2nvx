@@ -141,6 +141,10 @@ fn s57_attrs(byte: u8, fields: &[(String, Value)]) -> Result<Sorted, PrepareErro
             v = sgv(&v)?;
         }
         if let Value::List(items) = &v {
+            let items = match letter {
+                'L' => list_items(items),
+                _ => items.clone(),
+            };
             let ints: Option<Vec<i128>> = items.iter().map(|x| py_int(&py_str(x))).collect();
             match ints {
                 Some(ints) if !ints.is_empty() => {
@@ -168,6 +172,21 @@ fn s57_attrs(byte: u8, fields: &[(String, Value)]) -> Result<Sorted, PrepareErro
     Ok(out)
 }
 
+/// The items of an S-57 list; "4/1" (sand over mud) is two of them, the upper layer first.
+fn list_items(items: &[Value]) -> Vec<Value> {
+    items
+        .iter()
+        .flat_map(|x| match x {
+            Value::Str(s) if s.contains('/') => s
+                .split('/')
+                .filter(|t| !t.is_empty())
+                .map(|t| Value::Str(t.into()))
+                .collect(),
+            other => vec![other.clone()],
+        })
+        .collect()
+}
+
 /// A GeoJSON property of a list attribute (letter L: CATLMK, COLOUR, STATUS ...) as a list of
 /// integers: `[4, 1]`, `["4", "1"]`, `"4,1"`, a lone `19` or `"19"`.  A one-item list of an
 /// enumeration (letter E) is its item.  `None`: keep the value, the caller reports it.
@@ -177,9 +196,13 @@ fn list_attr_value(v: &Value, letter: char) -> Option<Value> {
         other => py_int(&py_str(other)),
     };
     let ints: Option<Vec<i128>> = match (letter, v) {
-        ('L', Value::Str(s)) => s.split(',').map(py_int).collect(),
+        ('L', Value::Str(s)) => {
+            let items: Vec<Value> = s.split(',').map(|x| Value::Str(x.into())).collect();
+            list_items(&items).iter().map(int).collect()
+        }
+        ('L', Value::List(l)) => list_items(l).iter().map(int).collect(),
         ('L', Value::Int(_) | Value::Float(_)) => int(v).map(|i| vec![i]),
-        ('L' | 'E', Value::List(l)) => l.iter().map(int).collect(),
+        ('E', Value::List(l)) => l.iter().map(int).collect(),
         _ => None,
     };
     let ints = ints?;
@@ -679,6 +702,8 @@ fn s57_cell(cell: &Cell, rep: &mut Report) -> Result<PCell, PrepareError> {
         };
         let (mut attrs, mut nw, mut det) = s57_attrs(class.byte, &f.attrs)?;
         noslot.add(&nw);
+        let inform = t.acronyms(class.byte).iter().any(|a| a == "INFORM");
+        crate::labels::keep_in_text(&mut attrs, &det, inform);
         readable_texts(&mut attrs, &det, &mut texts);
         match sea_area_name(f, &mut attrs, &mut nw, &mut det) {
             SeaArea::Keep => {}
@@ -766,6 +791,8 @@ fn geojson_cell(cell: &Cell, rep: &mut Report) -> Result<PCell, PrepareError> {
         };
         let (mut attrs, mut nw, mut det) = geojson_attrs(class.byte, cls, &f.attrs)?;
         noslot.add(&nw);
+        let inform = t.acronyms(class.byte).iter().any(|a| a == "INFORM");
+        crate::labels::keep_in_text(&mut attrs, &det, inform);
         readable_texts(&mut attrs, &det, &mut texts);
         match sea_area_name(f, &mut attrs, &mut nw, &mut det) {
             SeaArea::Keep => {}

@@ -1,0 +1,191 @@
+{
+ "source": "tests/data/texts.geojson",
+ "totals": {
+  "input": 45,
+  "written": 45,
+  "dropped": 0,
+  "skipped": 0,
+  "pending": 0
+ },
+ "by_class": {
+  "DEPARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "LNDARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "BRIDGE": {
+   "input": 7,
+   "written": 7,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "CBLOHD": {
+   "input": 2,
+   "written": 2,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "WRECKS": {
+   "input": 10,
+   "written": 10,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "UWTROC": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "OBSTRN": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "SBDARE": {
+   "input": 7,
+   "written": 7,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "WEDKLP": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "DRGARE": {
+   "input": 2,
+   "written": 2,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "BOYLAT": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "LIGHTS": {
+   "input": 3,
+   "written": 3,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "GATCON": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "PIPOHD": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "DOCARE": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "BERTHS": {
+   "input": 2,
+   "written": 2,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "LNDMRK": {
+   "input": 1,
+   "written": 1,
+   "dropped": 0,
+   "skipped": 0
+  },
+  "SOUNDG": {
+   "input": 2,
+   "written": 2,
+   "dropped": 0,
+   "skipped": 0
+  }
+ },
+ "drops": [],
+ "skipped": [],
+ "class_mappings": [],
+ "attrs_not_written": [
+  "NATSUR",
+  "PEREND",
+  "PERSTA",
+  "VERCLR"
+ ],
+ "attr_not_written_detail": [
+  {
+   "source": "texts",
+   "index": 30,
+   "cls": "DOCARE",
+   "attrs": {
+    "VERCLR": 4.19
+   }
+  },
+  {
+   "source": "texts",
+   "index": 31,
+   "cls": "LIGHTS",
+   "attrs": {
+    "PERSTA": "--0401",
+    "PEREND": "--1031"
+   }
+  },
+  {
+   "source": "texts",
+   "index": 36,
+   "cls": "SBDARE",
+   "attrs": {
+    "NATSUR": "4,x"
+   }
+  }
+ ],
+ "attrs_no_slot": {},
+ "warnings": [
+  {
+   "kind": "overlap",
+   "detail": "5 overlapping area pairs of other classes left as stored (normal S-57 overlays; the engine's layer order paints them, depth over the other areas): DEPARE/DRGARE x2, BRIDGE/DEPARE x1, DEPARE/SBDARE x1, DOCARE/LNDARE x1"
+  },
+  {
+   "kind": "overlap",
+   "detail": "2 nested Group 1 water area(s) cut out of 1 outer area(s) (S-57 non-overlapping Group 1 coverage, App. B.1 Annex A 5.4)"
+  },
+  {
+   "kind": "text-without-room",
+   "detail": "1 text(s) of kind aid: no room beside other texts and symbols, not drawn; the object keeps the value"
+  },
+  {
+   "kind": "text-without-room",
+   "detail": "1 text(s) of kind clearance: no room beside other texts and symbols, not drawn; the object keeps the value"
+  },
+  {
+   "kind": "text-without-room",
+   "detail": "14 text(s) of kind depth: no room beside other texts and symbols, not drawn; the object keeps the value"
+  },
+  {
+   "kind": "text-without-room",
+   "detail": "2 text(s) of kind dredged: no room beside other texts and symbols, not drawn; the object keeps the value"
+  },
+  {
+   "kind": "text-without-room",
+   "detail": "1 text(s) of kind mark: no room beside other texts and symbols, not drawn; the object keeps the value"
+  }
+ ],
+ "extra": {},
+ "plotter_hints": [
+  "this card carries seabed (SBDARE) areas: a plotter that draws seabed areas as an opaque pattern hides the depth shading below them; switch its coloured seabed option off to see the depth shading"
+ ]
+}

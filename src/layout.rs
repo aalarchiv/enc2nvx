@@ -51,7 +51,7 @@ impl LFeature {
     }
 
     /// A feature of which only the name is written (`prepare::NAME_ONLY`).
-    fn name_only(&self) -> bool {
+    pub(crate) fn name_only(&self) -> bool {
         self.attrs
             .iter()
             .any(|(k, _)| k == crate::prepare::NAME_ONLY)
@@ -69,7 +69,7 @@ impl LFeature {
     fn depth_band(&self) -> (i64, i64) {
         let dm = |v: &Value| match v {
             Value::Int(i) => Some((*i * 10) as i64),
-            Value::Float(f) => Some((f * 10.0).round_ties_even() as i64),
+            Value::Float(f) => Some(crate::labels::cut(*f, 10.0) as i64),
             _ => None,
         };
         match self.cls.as_str() {
@@ -209,7 +209,9 @@ pub fn assign_label_ids<'a>(
         let Some((byte, _)) = t.class_of(&f.cls) else {
             continue;
         };
-        let own = f.prim != Prim::Point || f.name_only();
+        // the text of an object (labels.rs) shares its id with every equal one
+        let object = f.get(crate::labels::LABEL).is_some();
+        let own = (f.prim != Prim::Point || f.name_only()) && !object;
         let n = f.attrs.len();
         for k in 0..n {
             let (acr, v) = f.attrs[k].clone();
@@ -222,7 +224,11 @@ pub fn assign_label_ids<'a>(
             }
             if acr == "OBJNAM" {
                 if !f.attrs.iter().any(|(a, _)| a == "__strid") {
-                    let text = if own { text } else { whole_name(&text) };
+                    let text = if own || object {
+                        text
+                    } else {
+                        whole_name(&text)
+                    };
                     let id = Value::Int(text_id(text, own) as i128);
                     if f.prim == Prim::Point {
                         f.attrs[k].1 = id.clone();
@@ -874,6 +880,7 @@ fn prepare_blocks(
     }
     let has_mcovr = feats.iter().any(|f| f.cls == "M_COVR");
     let mut blocks = Vec::new();
+    let mut no_room: BTreeMap<String, usize> = BTreeMap::new();
     let mut collapsed: BTreeMap<(String, &'static str, i64, i64), usize> = BTreeMap::new();
     for (k, p) in plans.iter().enumerate() {
         let r = rect_of(p);
@@ -924,15 +931,39 @@ fn prepare_blocks(
         let mut layers = build_layers(&split)?;
         let mut seen: HashSet<i128> = HashSet::new();
         let mut lab = Vec::new();
+        let mut texts = Vec::new();
+        let mut names = Vec::new();
         for (i, f) in split.iter().enumerate() {
+            if f.get(crate::labels::LABEL).is_some() {
+                texts.push(f);
+                continue;
+            }
             if let Some(Value::Int(sid)) = f.get("__strid") {
                 if (f.prim != Prim::Point || f.name_only())
                     && crate::encode::label_in_band(&f.cls, &p.band)
                     && seen.insert(*sid)
                 {
                     lab.push(i);
+                    if let (true, Some(Value::Str(name))) = (f.prim != Prim::Point, f.get("OBJNAM"))
+                    {
+                        names.push((
+                            crate::encode::label_anchor(f),
+                            name.chars().count(),
+                            crate::encode::label_last(&f.cls, &p.band),
+                        ));
+                    }
                 }
             }
+        }
+        if !texts.is_empty() {
+            let objects: Vec<&LFeature> = split
+                .iter()
+                .filter(|f| f.prim == Prim::Point && !f.name_only())
+                .collect();
+            let levels = (p.band.zmax, p.band.zmin);
+            let placed = crate::labels::place(&texts, &objects, &names, levels, &mut no_room);
+            lab.extend(split.len()..split.len() + placed.len());
+            split.extend(placed);
         }
         if !lab.is_empty() {
             layers.push(Layer {
@@ -964,6 +995,15 @@ fn prepare_blocks(
             format!(
                 "{n} part(s) of class {cls} in {wher}: less than two grid points, not stored there \
                  (the feature keeps its other parts)"
+            ),
+        );
+    }
+    for (kind, n) in no_room {
+        rep.warn(
+            "text-without-room",
+            format!(
+                "{n} text(s) of kind {kind}: no room beside other texts and symbols, not drawn; the \
+                 object keeps the value"
             ),
         );
     }
@@ -1121,6 +1161,10 @@ pub fn card_layout(
     let n_charts = cells.len();
     let (sonar, reserved) = sonar.unzip();
     let is_sonar = sonar.is_some();
+    for (_, fs) in &mut cells {
+        let labels = crate::labels::object_labels(fs);
+        fs.extend(labels);
+    }
     cells.extend(sonar.into_iter().flatten());
     let mut strings = BTreeMap::new();
     assign_label_ids(

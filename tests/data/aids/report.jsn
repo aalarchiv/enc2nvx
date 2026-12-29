@@ -87,7 +87,16 @@
  "attrs_not_written": [],
  "attr_not_written_detail": [],
  "attrs_no_slot": {},
- "warnings": [],
+ "warnings": [
+  {
+   "kind": "text-without-room",
+   "detail": "1 text(s) of kind aid: no room beside other texts and symbols, not drawn; the object keeps the value"
+  },
+  {
+   "kind": "text-without-room",
+   "detail": "1 text(s) of kind mark: no room beside other texts and symbols, not drawn; the object keeps the value"
+  }
+ ],
  "extra": {},
  "plotter_hints": []
 }

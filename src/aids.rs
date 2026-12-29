@@ -17,12 +17,12 @@ use crate::prepare::PFeature;
 use crate::report::set;
 use std::collections::HashMap;
 
-const STRUCTURES: &[&str] = &[
+pub(crate) const STRUCTURES: &[&str] = &[
     "BCNCAR", "BCNISD", "BCNLAT", "BCNSAW", "BCNSPP", "BCNWTW", "BOYCAR", "BOYINB", "BOYISD",
     "BOYLAT", "BOYSAW", "BOYSPP", "BOYWTW", "LITFLT", "LITVES",
 ];
 /// The parts in their order behind the structure.
-const PARTS: &[&str] = &["LIGHTS", "FOGSIG", "RTPBCN", "DAYMAR", "RETRFL", "TOPMAR"];
+pub(crate) const PARTS: &[&str] = &["LIGHTS", "FOGSIG", "RTPBCN", "DAYMAR", "RETRFL", "TOPMAR"];
 /// Structures of other layer groups: they cannot be the first record, but they name their lights.
 const CARRIERS: &[&str] = &[
     "BRIDGE", "BUISGL", "CRANES", "LNDMRK", "MORFAC", "OFSPLF", "PILPNT", "PYLONS", "SILTNK",
@@ -31,6 +31,8 @@ const CARRIERS: &[&str] = &[
 /// Attributes of every part: the aid it belongs to, and its place there.
 pub(crate) const AID: &str = "__aid";
 pub(crate) const PLACE: &str = "__aid_place";
+/// Of the first part: 1 = the light stands before the name, 0 = the name alone.
+pub(crate) const JOINED: &str = "__aid_name";
 /// Record tag: the next record belongs to the same object.
 pub(crate) const MORE: u16 = 0x4000;
 
@@ -321,6 +323,8 @@ pub(crate) fn join_aids(feats: &mut [PFeature], cell: &str) {
                     set(&mut feats[first].attrs, key, Value::Str(value));
                 }
             }
+            let joined = Value::Int(i128::from(!short.is_empty()));
+            set(&mut feats[first].attrs, JOINED, joined);
         }
         if aid.len() > 1 {
             n += 1;

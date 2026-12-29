@@ -458,9 +458,9 @@ fn flagged_depth(v: &Value) -> Result<u16, WriteError> {
         return err("sounding depth is not finite");
     }
     Ok(if d.abs() < 819.2 {
-        (((d * 10.0).round_ties_even() as i64) & 0x3FFF) as u16
+        ((crate::labels::cut(d, 10.0) as i64) & 0x3FFF) as u16
     } else {
-        (((d.round_ties_even() as i64) & 0x3FFF) | 0x4000) as u16
+        (((crate::labels::cut(d, 1.0) as i64) & 0x3FFF) | 0x4000) as u16
     })
 }
 
@@ -693,10 +693,24 @@ pub fn label_in_band(cls: &str, b: &Band) -> bool {
     LABEL_WIDE.contains(&cls) || b.zmax <= last_level(cls) as i64
 }
 
+/// The coarsest level of block band `b` that draws the name of a feature of class `cls`.
+pub(crate) fn label_last(cls: &str, b: &Band) -> i64 {
+    if LABEL_WIDE.contains(&cls) {
+        b.zmin
+    } else {
+        b.zmin.min(last_level(cls) as i64)
+    }
+}
+
 /// A label anchor inside the area (even-odd over all rings): the bbox centre when it lies
 /// inside, else the middle of the longest inside run of the horizontal line through it; when
 /// that line misses the area, the next of the lines at 2, 6, 1, 3, 5, 7 eighths of the height.
-fn inside_anchor(parts: &[Part], bb: (f64, f64, f64, f64), cx: f64, cy: f64) -> (f64, f64) {
+pub(crate) fn inside_anchor(
+    parts: &[Part],
+    bb: (f64, f64, f64, f64),
+    cx: f64,
+    cy: f64,
+) -> (f64, f64) {
     for k in [4.0, 2.0, 6.0, 1.0, 3.0, 5.0, 7.0] {
         let y = if k == 4.0 {
             cy
@@ -730,13 +744,9 @@ fn inside_anchor(parts: &[Part], bb: (f64, f64, f64, f64), cx: f64, cy: f64) -> 
     (cx, cy)
 }
 
-/// A label record.
-fn label_record(f: &LFeature, zoom: u8, id: i64, out: &mut Vec<u8>) -> Result<(), WriteError> {
-    let Some(zoom) = label_zoom(&f.cls, zoom) else {
-        return err(format!("a {} label in zoom band {zoom:#04x}", f.cls));
-    };
-    let (a, b) = ((zoom >> 4) as i64, (zoom & 15) as i64);
-    let n = (b - a + 1).max(1) as usize;
+/// The world position of a label: the point itself, a point inside an area, the centre of the bbox
+/// of a line.
+pub(crate) fn label_anchor(f: &LFeature) -> (f64, f64) {
     let (x, y) = if f.prim == Prim::Point {
         f.parts[0][0]
     } else {
@@ -748,17 +758,33 @@ fn label_record(f: &LFeature, zoom: u8, id: i64, out: &mut Vec<u8>) -> Result<()
             c
         }
     };
-    let (x, y) = (wrap(x.round_ties_even() as i64), y.round_ties_even() as i64);
+    (wrap(x.round_ties_even() as i64) as f64, y.round_ties_even())
+}
+
+/// A label record.  The text of an object (labels.rs) brings its own levels and places.
+fn label_record(f: &LFeature, zoom: u8, id: i64, out: &mut Vec<u8>) -> Result<(), WriteError> {
+    let (zoom, slots) = if let Some((n, slots)) = crate::labels::slots(f) {
+        ((zoom & 0xF0) | ((zoom >> 4) + n as u8 - 1), slots)
+    } else {
+        let Some(zoom) = label_zoom(&f.cls, zoom) else {
+            return err(format!("a {} label in zoom band {zoom:#04x}", f.cls));
+        };
+        let n = (zoom & 15).saturating_sub(zoom >> 4) as usize;
+        let mut slots = match f.cls.as_str() {
+            "DISMAR" => vec![6, 0, 0, 0, 8],
+            _ => vec![7, 0, 0, 0, 0],
+        };
+        slots.extend(std::iter::repeat_n(0xff, n));
+        (zoom, slots)
+    };
+    let (x, y) = label_anchor(f);
+    let (x, y) = (x as i64, y as i64);
     let id = match u16::try_from(id) {
         Ok(v) => v,
         Err(_) => return err(format!("string id {id} does not fit u16")),
     };
     let mut payload = id.to_le_bytes().to_vec();
-    payload.extend(match f.cls.as_str() {
-        "DISMAR" => [6, 0, 0, 0, 8],
-        _ => [7, 0, 0, 0, 0],
-    });
-    payload.extend(std::iter::repeat_n(0xff, n - 1));
+    payload.extend(slots);
     let mut v = vec![LABEL as u8, zoom, payload.len() as u8];
     v.extend(payload);
     v.extend((x as i32).to_le_bytes());
@@ -1519,7 +1545,9 @@ mod tests {
 
     #[test]
     fn depth_flags() {
-        assert_eq!(flagged_depth(&Value::Float(-1.25)), Ok(0x3FF4));
+        // cut toward the safe side: dries 1.3 m, 7.97 m deep is 7.9 m
+        assert_eq!(flagged_depth(&Value::Float(-1.25)), Ok(0x3FF3));
+        assert_eq!(flagged_depth(&Value::Float(7.97)), Ok(79));
         assert_eq!(flagged_depth(&Value::Float(1000.0)), Ok(0x43E8));
         assert_eq!(flagged_depth(&Value::Null), Ok(0));
     }

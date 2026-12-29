@@ -154,7 +154,12 @@ fn encode_value(
                 if !x.is_finite() || x.abs() > 1e30 {
                     return nofit("round() of nan / inf");
                 }
-                x.round_ties_even() as i128
+                // a clearance or depth is never written better than it is
+                if crate::labels::is_cut(acr) {
+                    crate::labels::cut(x, 1.0) as i128
+                } else {
+                    x.round_ties_even() as i128
+                }
             };
             match letter {
                 'H' => out.extend((in_range(raw, -0x8000, 0x7FFF)? as i16).to_le_bytes()),

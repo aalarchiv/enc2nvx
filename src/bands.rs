@@ -527,6 +527,7 @@ fn promotable(f: &LFeature) -> bool {
     f.prim == Prim::Point
         && PROMOTE_CLASSES.contains(&f.cls.as_str())
         && f.parts.first().is_some_and(|p| !p.is_empty())
+        && !f.name_only()
 }
 
 /// The points of the next finer band for band u's tiles that pass the SCAMIN rule, without

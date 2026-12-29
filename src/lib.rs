@@ -33,6 +33,7 @@ pub mod encode;
 pub mod feature;
 pub mod geojson;
 pub mod geos;
+mod labels;
 pub mod layout;
 mod ogr;
 pub mod par;

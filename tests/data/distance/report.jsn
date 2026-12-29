@@ -57,6 +57,10 @@
   {
    "kind": "overlap",
    "detail": "1 overlapping area pairs of other classes left as stored (normal S-57 overlays; the engine's layer order paints them, depth over the other areas): DEPARE/SEAARE x1"
+  },
+  {
+   "kind": "text-without-room",
+   "detail": "3 text(s) of kind aid: no room beside other texts and symbols, not drawn; the object keeps the value"
   }
  ],
  "extra": {},
