@@ -11,6 +11,7 @@
 //! The steps, the arithmetic and the order of every list are the reference converter's, so the
 //! layout is the same to the last unit.
 
+use crate::world::world_to_lonlat;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -292,6 +293,61 @@ fn coarsest_levels(present: Option<&[u8]>, o: &Options) -> Vec<i64> {
             .chain(overview_ranges(zmin, o.overview).into_iter().map(|r| r.1))
             .collect(),
     }
+}
+
+/// Refuses cells that reach beyond the last tile row of a kind of block and names them (the
+/// coarser the zoom level, the earlier the rows end: 82.9 degrees at level 6, 76.0 at 11).
+/// `present`: see [`coarsest_levels`].  The message names the largest --overview that would do.
+fn check_latitudes(
+    cells: &NamedCells,
+    present: Option<&[u8]>,
+    o: &Options,
+) -> Result<(), PrepareError> {
+    let top = |overview: i64| {
+        let o = Options {
+            overview,
+            ..o.clone()
+        };
+        coarsest_levels(present, &o).into_iter().max().unwrap_or(0)
+    };
+    let fits = |z: i64, y: (f64, f64)| {
+        let lo = y.0.floor() as i64;
+        let hi = (y.1.ceil() as i64).saturating_sub(1).max(lo);
+        band::tile_row(z, lo).is_some() && band::tile_row(z, hi).is_some()
+    };
+    let lat = |y: f64| world_to_lonlat(0.0, y).1;
+    let mut ys = Vec::new();
+    for (n, fs) in cells {
+        let y = fs.iter().flat_map(|f| &f.parts).flat_map(|p| p.iter());
+        let y = y.fold((f64::INFINITY, f64::NEG_INFINITY), |r, q| {
+            (r.0.min(q.1), r.1.max(q.1))
+        });
+        if y.0 <= y.1 {
+            ys.push((n, y));
+        }
+    }
+    let z = top(o.overview);
+    let bad: Vec<String> = ys
+        .iter()
+        .filter(|(_, y)| !fits(z, *y))
+        .map(|(n, y)| format!("{n} ({:.1} degrees)", lat(y.0).abs().max(lat(y.1).abs())))
+        .collect();
+    if bad.is_empty() {
+        return Ok(());
+    }
+    let mut names = bad[..bad.len().min(5)].join(", ");
+    if bad.len() > 5 {
+        names += &format!(" and {} more", bad.len() - 5);
+    }
+    let end = lat(band::tile_rows(z).last().copied().unwrap_or(0) as f64);
+    let less = (0..o.overview)
+        .rev()
+        .find(|&l| ys.iter().all(|(_, y)| fits(top(l), *y)));
+    let less = less.map_or(String::new(), |l| format!(" (--overview {l} would do)"));
+    Err(err(format!(
+        "too close to a pole: {names}; charts with zoom levels up to {z} end at {end:.1} degrees of \
+         latitude{less}"
+    )))
 }
 
 /// The blocks of the single-band layout over the extent: detail tiles of band [0..zmin], then
@@ -1011,9 +1067,7 @@ fn prepare_blocks(
         );
     }
     if blocks.is_empty() {
-        return Err(err(
-            "no block keeps any of the features after the cut at the block borders",
-        ));
+        return Err(err(NOTHING_LEFT));
     }
     Ok((blocks, extent))
 }
@@ -1159,6 +1213,38 @@ fn account_collapsed(blocks: &mut [Block], feats: &[&LFeature], rep: &mut Report
     }
 }
 
+const NOTHING_LEFT: &str = "no block keeps any of the features after the cut at the block borders";
+
+/// Take out the blocks in which everything falls on one grid point each (a small islet alone in an
+/// overview tile): they have no layers to write, and an engine refuses a block without one.
+fn drop_empty(blocks: &mut Vec<Block>, files: &mut Vec<FilePlan>) {
+    let keeps = |b: &Block| {
+        let r = rect_of(&b.plan);
+        b.layers.iter().any(|l| {
+            l.f7 == Some(0xC9) || l.feats.iter().any(|&i| on_grid(&b.feats[i], r, b.plan.a))
+        })
+    };
+    let mut n = 0;
+    let new: Vec<Option<usize>> = blocks
+        .iter()
+        .map(|b| {
+            keeps(b).then(|| {
+                n += 1;
+                n - 1
+            })
+        })
+        .collect();
+    if n == blocks.len() {
+        return;
+    }
+    for f in files.iter_mut() {
+        f.blocks = f.blocks.iter().filter_map(|&k| new[k]).collect();
+    }
+    files.retain(|f| !f.blocks.is_empty());
+    let mut k = new.iter();
+    blocks.retain(|_| k.next().is_some_and(|n| n.is_some()));
+}
+
 // ---------------------------------------------------------------------------------------------
 // file names
 
@@ -1295,7 +1381,9 @@ pub fn card_layout(
         .filter(|(n, fs)| !overlays.contains(n) && fs.iter().any(|f| !f.parts.is_empty()))
         .filter_map(|(n, _)| cell_band(n))
         .collect();
-    let levels = coarsest_levels(multi_band.then_some(present.as_slice()), o);
+    let present = multi_band.then_some(present.as_slice());
+    check_latitudes(&cells, present, o)?;
+    let levels = coarsest_levels(present, o);
     // data at the date line: the coordinates run on past 180 degrees until they are stored
     let frame = dateline::frame(&mut cells, &levels);
     let allf: Vec<&LFeature> = cells
@@ -1417,13 +1505,11 @@ pub fn card_layout(
     }
     if let Some(m) = &merge {
         let lists: Vec<&[usize]> = files.iter().map(|f| f.blocks.as_slice()).collect();
-        let keep = m.files_with_sonar(&blocks, &lists);
-        let mut k = keep.iter();
-        files.retain(|_| k.next() == Some(&true));
-        let written: HashSet<usize> = files
-            .iter()
-            .flat_map(|f| f.blocks.iter().copied())
-            .collect();
+        let written = m.blocks_to_write(&blocks, &lists);
+        for f in &mut files {
+            f.blocks.retain(|k| written.contains(k));
+        }
+        files.retain(|f| !f.blocks.is_empty());
         m.account(&blocks, &written, &allf, rep);
         used.extend(reserved.into_iter().flatten().map(|n| n.to_uppercase()));
         for f in &mut files {
@@ -1432,6 +1518,10 @@ pub fn card_layout(
         }
     }
     account_collapsed(&mut blocks, &allf, rep);
+    drop_empty(&mut blocks, &mut files);
+    if blocks.is_empty() {
+        return Err(err(NOTHING_LEFT));
+    }
     Ok(CardLayout {
         sonar: is_sonar,
         files,

@@ -129,7 +129,8 @@ not have everything an ENC has.
 * It only writes chart files. It does not read, decode, decrypt or copy existing nv2 charts.
 * It does not read encrypted ENC cells (S-63).
 * It writes no harbour guides, photos, raster charts or user edits.
-* Charts beyond about 83 degrees north or south are refused.
+* Charts beyond 76 degrees north or south are refused; `--overview 9` converts them up to 82
+  degrees, without the coarsest zoom levels.
 * It does not cut GeoJSON shapes at the 180 degree meridian. A shape that crosses it must be split
   there (as RFC 7946 asks) or use longitudes beyond 180, such as 179.5 to 180.5. Charts on both sides
   of the meridian are fine, but have only been tried in software, not on a real plotter.
@@ -221,7 +222,11 @@ Details for those who want to know why a chart looks as it does.
 ## Sonar chart files (experimental)
 
 If you have your own depth survey, enc2nvx can also write sonar chart files (`.nv3`) from it. They
-have not been tested on a plotter yet.
+have been tried on one plotter, with a small made-up survey.
+
+**Switch the sonar chart option off when you leave the area of your survey.** While it is on, the plotter
+shows only its coarse built-in map elsewhere, and also when you zoom out: your charts with their rocks,
+wrecks and depths are not shown there.
 
 ```sh
 enc2nvx ENC_ROOT --sonar survey.geojson --out card
@@ -235,8 +240,8 @@ cover the chart. The survey data is ENC, SENC or GeoJSON; repeat `--sonar` for m
 * Other classes in the survey data are ignored (named in `sonar.txt`).
 * Survey data without depth areas replaces nothing: its contours and soundings are added.
 * The land of the chart stays: survey data over land is cut away.
-* The zoomed-out view levels keep the depths of the chart.
-* Only charts near survey data get an `.nv3` file. The others are not shown while the sonar chart option is on.
+* Only the chart tiles that hold survey data are written, with all more detailed tiles that lie on them.
+  Charts are not copied where there is no survey data (see the warning above).
 * `sonar.txt` and `sonar.jsn` are the reports of these files.
 
 ## The seal

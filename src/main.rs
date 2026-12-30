@@ -262,8 +262,9 @@ Sonar charts: with --sonar the survey data in INPUT also goes into sonar chart f
 (.nv3), which a plotter draws when its sonar chart option is on. They are complete
 charts; where the depth areas of the survey data cover them, their depth areas,
 contours and soundings come from the survey data (ENC, SENC or GeoJSON with the
-classes DEPARE, DEPCNT, SOUNDG; other classes are ignored). Charts without survey
-data get no such file: a plotter shows them only with the sonar chart option off.
+classes DEPARE, DEPCNT, SOUNDG; other classes are ignored). Only the area around the
+survey is written: elsewhere, and zoomed out, a plotter shows its built-in map until
+the sonar chart option is switched off.
 
 The chart files are written to DIR/Navionic/Charts. DIR/report.txt lists what was
 converted and what was left out (DIR/report.jsn: the same for programs);
@@ -271,8 +272,9 @@ DIR/sonar.txt and sonar.jsn are the reports of the sonar chart files.
 
 options:
   -o, --out DIR      output directory (required); must be new or empty
-  --sonar INPUT      survey data for sonar chart files (experimental: not yet tested on
-                     a plotter); repeat it for more inputs
+  --sonar INPUT      survey data for sonar chart files (experimental); switch the
+                     sonar chart option off away from the survey: detailed charts are
+                     hidden there; repeat it for more inputs
   --force            if DIR is not empty, rename it to DIR.backup-<time> first
   --ignore-errors    convert although update files are missing or damaged or a cell
                      cannot be read: such a cell is as of its last good update or

@@ -57,6 +57,28 @@ rc=$(run "$T/in" --out "$T/m7")
     fail "a cell given twice: exit $rc, want 1 and no output"
 ok "several inputs give the charts of their directory; a missing input and a double cell are refused"
 
+# an islet smaller than a grid step of the overview, alone in its tile: that tile is left out
+sq() { printf '{"type":"Feature","properties":{"s57":"%s"%s},"geometry":{"type":"Polygon","coordinates":[[[%s,%s],[%s,%s],[%s,%s],[%s,%s],[%s,%s]]]}}' "$1" "$2" "$3" "$4" "$5" "$4" "$5" "$6" "$3" "$6" "$3" "$4"; }
+chart() {
+    printf '{"type":"FeatureCollection","features":['
+    sq M_COVR ',"CATCOV":1' 14.6 "$1.40" 14.7 "$1.50"; printf ,
+    sq DEPARE ',"DRVAL1":5,"DRVAL2":10' 14.6 "$1.40" 14.7 "$1.50"; printf ,
+    sq LNDARE '' 14.8 "$1.45" 14.8003 "$1.4503"; printf ']}'
+}
+chart 54 >"$T/islet.geojson"
+rc=$(run "$T/islet.geojson" --out "$T/islet")
+[ "$rc" = 0 ] || fail "a small islet alone in a tile: exit $rc, want 0"
+ok "a small islet alone in a tile of the overview is converted"
+
+# beyond the last tiles of the overview
+chart 78 >"$T/north.geojson"
+rc=$(run "$T/north.geojson" --out "$T/north")
+[ "$rc" = 1 ] && [ ! -e "$T/north" ] && grep -q "north (78.5 degrees).*--overview 10 would do" "$T/err" ||
+    fail "a chart at 78 degrees north: exit $rc, want 1 and the option that helps"
+rc=$(run "$T/north.geojson" --out "$T/north" --overview 10)
+[ "$rc" = 0 ] || fail "a chart at 78 degrees north with --overview 10: exit $rc, want 0"
+ok "a chart too close to a pole is named, and the option that converts it"
+
 # charts across the 180 degree meridian: both ways to write the same place, and one side only
 square() {
     printf '{"type":"Feature","properties":{"s57":"LNDARE"},"geometry":{"type":"Polygon","coordinates":'
@@ -150,7 +172,7 @@ for p in "10,-90" "10,90"; do
     collection "$(point "$p")" >"$T/p.geojson"
     timeout 20 "$BIN" "$T/p.geojson" --out "$T/p1" >"$T/out" 2>"$T/err"
     rc=$?
-    [ "$rc" = 1 ] && [ ! -e "$T/p1" ] && grep -q "83 deg" "$T/err" ||
+    [ "$rc" = 1 ] && [ ! -e "$T/p1" ] && grep -q "too close to a pole" "$T/err" ||
         fail "a pole: exit $rc, want 1 and no output"
 done
 # SENC header records, then an edge with 0xffffffff points

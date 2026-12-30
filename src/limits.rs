@@ -8,7 +8,9 @@
 //!   area of the class with the same attributes ([`ONE_ZONE`]: whatever the attributes) on the
 //!   other side, and the edges along the limit of the charted data, where the source cell ends.
 //!   Two areas one on top of the other have a common limit, which is drawn.  An area less than two
-//!   grid steps wide, or folded onto one line there, is no neighbour.
+//!   grid steps wide, or folded onto one line there, is no neighbour.  Where the grid turned a
+//!   narrow part of an area over, the direction of its ring says the wrong side: a point beside
+//!   the edge has to lie inside an area of the zone on both sides.
 //!
 //! Any other edge of a zone is its limit and is drawn.
 
@@ -88,13 +90,23 @@ fn inside_left(rings: &[Vec<G>], k: usize, last: u16) -> bool {
     let x = (ax + bx) / 2.0 - (by - ay) / size;
     let y = (ay + by) / 2.0 + (bx - ax) / size;
     let others = rings.iter().enumerate().filter(|(i, _)| *i != k);
-    for w in others.flat_map(|(_, r)| r.windows(2)) {
-        let ((px, py), (qx, qy)) = (f(w[0]), f(w[1]));
-        if (py > y) != (qy > y) && x < px + (qx - px) * (y - py) / (qy - py) {
-            left = !left;
-        }
+    if odd(others.map(|(_, r)| r), x, y) {
+        left = !left;
     }
     left
+}
+
+/// Whether the point lies inside the outlines: an odd number of edges to the right of it.
+fn odd<'a>(rings: impl Iterator<Item = &'a Vec<G>>, x: f64, y: f64) -> bool {
+    let f = |p: G| (p.0 as f64, p.1 as f64);
+    let mut odd = false;
+    for w in rings.flat_map(|r| r.windows(2)) {
+        let ((px, py), (qx, qy)) = (f(w[0]), f(w[1]));
+        if (py > y) != (qy > y) && x < px + (qx - px) * (y - py) / (qy - py) {
+            odd = !odd;
+        }
+    }
+    odd
 }
 
 /// Whether a ring is less than two grid steps wide on the average.
@@ -113,6 +125,9 @@ const SHORE: usize = usize::MAX;
 
 /// Low end, high end, ring number, upwards in the ring.
 type Span = (u16, u16, usize, bool);
+
+/// Whether an edge counts: its ring number, its direction in the ring, the part in question.
+type Counts<'a> = &'a dyn Fn(usize, bool, G, G) -> bool;
 
 /// Edges of some objects.  North-south and east-west ones are compared as intervals: the
 /// neighbour cell has its own vertices along the common border.
@@ -141,26 +156,27 @@ impl Edges {
         }
     }
 
-    /// Whether the edge is there and `counts` (ring number, direction).
-    fn has(&self, p: G, q: G, counts: &dyn Fn(usize, bool) -> bool) -> bool {
+    /// Whether the edge is there and `counts`.
+    fn has(&self, p: G, q: G, counts: Counts) -> bool {
         self.pairs.get(&(p.min(q), p.max(q))).is_some_and(|v| {
             v.iter()
-                .any(|&(r, up)| counts(r, up) && (r == SHORE || !v.contains(&(r, !up))))
+                .any(|&(r, up)| (r == SHORE || !v.contains(&(r, !up))) && counts(r, up, p, q))
         })
     }
 
     /// The intervals inside the edge `a` that count.
-    fn spans(&self, a: &Axial, counts: &dyn Fn(usize, bool) -> bool, out: &mut Vec<(u16, u16)>) {
+    fn spans(&self, a: &Axial, counts: Counts, out: &mut Vec<(u16, u16)>) {
         let Some(row) = self.lines.get(&(a.axis, a.at)) else {
             return;
         };
+        let at = |v: u16| if a.axis == 0 { (a.at, v) } else { (v, a.at) };
         for &(lo, hi, r, up) in row {
-            if lo < a.hi
-                && hi > a.lo
-                && counts(r, up)
+            let (from, to) = (lo.max(a.lo), hi.min(a.hi));
+            if from < to
                 && (r == SHORE || !row.contains(&(lo, hi, r, !up)))
+                && counts(r, up, at(from), at(to))
             {
-                out.push((lo.max(a.lo), hi.min(a.hi)));
+                out.push((from, to));
             }
         }
     }
@@ -185,6 +201,8 @@ pub(crate) struct Limits {
     /// ring number -> (area, ring of the area)
     rings: Vec<(usize, usize)>,
     left: RefCell<HashMap<usize, bool>>,
+    /// the areas of a zone with their boxes (x0, y0, x1, y1)
+    members: HashMap<Key, Vec<([u16; 4], usize)>>,
 }
 
 impl Limits {
@@ -197,6 +215,7 @@ impl Limits {
             areas: Vec::new(),
             rings: Vec::new(),
             left: RefCell::default(),
+            members: HashMap::new(),
         }
     }
 
@@ -215,8 +234,37 @@ impl Limits {
             }
             self.rings.push((self.areas.len(), i));
         }
+        let mut b = [u16::MAX, u16::MAX, 0, 0];
+        for &(x, y) in rings.iter().flatten() {
+            b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+        }
+        let row = self.members.entry(key.clone()).or_default();
+        row.push((b, self.areas.len()));
         self.areas.push(rings);
         first
+    }
+
+    /// Whether a point 1/64 of a grid step beside the middle of the edge lies in an area of the
+    /// zone on either side.
+    fn both_sides(&self, key: &Key, p: G, q: G) -> bool {
+        let (p, q) = (p.min(q), p.max(q));
+        let f = |p: G| (p.0 as f64, p.1 as f64);
+        let ((ax, ay), (bx, by)) = (f(p), f(q));
+        let size = ((bx - ax) * (bx - ax) + (by - ay) * (by - ay)).sqrt() * 64.0;
+        let (x, y) = ((ax + bx) / 2.0, (ay + by) / 2.0);
+        let (dx, dy) = ((by - ay) / size, (bx - ax) / size);
+        let near: Vec<usize> = self.members.get(key).map_or(Vec::new(), |m| {
+            m.iter()
+                .filter(|(b, _)| {
+                    let b = b.map(f64::from);
+                    b[0] <= x && x <= b[2] && b[1] <= y && y <= b[3]
+                })
+                .map(|m| m.1)
+                .collect()
+        });
+        [(x - dx, y + dy), (x + dx, y - dy)]
+            .iter()
+            .all(|&(x, y)| near.iter().any(|&k| odd(self.areas[k].iter(), x, y)))
     }
 
     /// Whether the area of the ring lies to the left of it.
@@ -258,19 +306,20 @@ impl Limits {
                 continue;
             };
             // the other ring's area lies on the other side of this edge
-            let across = |r: usize, up: bool| {
+            let across = |r: usize, up: bool, from: G, to: G| {
                 self.rings[r].0 != self.rings[ring].0
                     && (self.left(r) == up) != (self.left(ring) == (p < q))
+                    && zone.is_some_and(|(key, _)| self.both_sides(key, from, to))
             };
             let Some(a) = a else {
                 put(
                     q,
-                    self.shore.has(p, q, &|_, _| true) || edges.has(p, q, &across),
+                    self.shore.has(p, q, &|_, _, _, _| true) || edges.has(p, q, &across),
                 );
                 continue;
             };
             let mut found = Vec::new();
-            self.shore.spans(&a, &|_, _| true, &mut found);
+            self.shore.spans(&a, &|_, _, _, _| true, &mut found);
             edges.spans(&a, &across, &mut found);
             for (lo, hi, hidden) in steps(found, a.lo, a.hi, q > p) {
                 let v = if q > p { hi } else { lo };
@@ -376,6 +425,32 @@ mod tests {
         let fold = [(50, 20), (10, 10), (50, 20), (90, 1), (5, 1), (50, 20)];
         l.add_zone(&key, vec![fold.to_vec()]);
         assert_eq!(l.pieces(&ring, Some((&key, k))), [piece(&ring, false)]);
+    }
+
+    #[test]
+    fn a_part_turned_over_is_no_neighbour() {
+        // the neighbour's narrow end lies turned over on top of the area: its edge there runs as
+        // if it were on the other side
+        let key: Key = (0, 1, vec![]);
+        let ring = vec![(10, 10), (50, 10), (50, 50), (10, 50), (10, 10)];
+        let mut l = Limits::new(100);
+        let k = l.add_zone(&key, vec![ring.clone()]);
+        let turned = [
+            (50, 20),
+            (49, 20),
+            (49, 30),
+            (50, 30),
+            (50, 40),
+            (90, 60),
+            (90, 5),
+            (60, 5),
+            (50, 30),
+            (50, 20),
+        ];
+        l.add_zone(&key, vec![turned.to_vec()]);
+        let got = l.pieces(&ring, Some((&key, k)));
+        let hidden: Vec<_> = got.iter().filter(|p| p.hidden).collect();
+        assert_eq!(hidden, [&piece(&[(50, 30), (50, 40)], true)]);
     }
 
     #[test]

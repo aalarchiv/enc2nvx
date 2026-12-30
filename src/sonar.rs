@@ -11,7 +11,9 @@
 //!    no coverage: the sonar features are added.
 //!  * That happens in the tiles whose finest view level is at most `SONAR_LEVEL`; coarser tiles
 //!    keep the depths of the chart.
-//!  * A chart file is written only when one of its tiles meets a tile with sonar data.
+//!  * Only the tiles that hold sonar data are written, and the more detailed tiles that lie on a
+//!    written one: wherever the plotter shows an `.nv3` file it has every detail of the card.
+//!    Elsewhere, and in the zoomed-out views, there is no `.nv3` data.
 
 use std::collections::{HashMap, HashSet};
 
@@ -232,20 +234,26 @@ impl Merge {
         rows_of(b).any(|r| self.is_sonar(r))
     }
 
-    /// Which of the files (their blocks) have a block that meets a tile with sonar data.
-    pub fn files_with_sonar(&self, blocks: &[Block], files: &[&[usize]]) -> Vec<bool> {
-        let tiles: Vec<_> = blocks
-            .iter()
-            .filter(|b| self.has_sonar(b))
-            .map(|b| b.plan.bbox)
-            .collect();
-        let meets = |k: &usize| {
-            let b = blocks[*k].plan.bbox;
-            tiles
-                .iter()
-                .any(|t| b.0 < t.2 && t.0 < b.2 && b.1 < t.3 && t.1 < b.3)
-        };
-        files.iter().map(|f| f.iter().any(meets)).collect()
+    /// Which blocks of the files are written: those with sonar data, and every more detailed one
+    /// (smaller `zmax`) that meets a block to write.
+    pub fn blocks_to_write(&self, blocks: &[Block], files: &[&[usize]]) -> HashSet<usize> {
+        let mut order: Vec<usize> = files.iter().flat_map(|f| f.iter().copied()).collect();
+        order.sort_by_key(|&k| std::cmp::Reverse(blocks[k].plan.band.zmax));
+        let mut keep = HashSet::new();
+        let mut tiles: Vec<((i64, i64, i64, i64), i64)> = Vec::new();
+        for k in order {
+            let (b, z) = (blocks[k].plan.bbox, blocks[k].plan.band.zmax);
+            let on_written = || {
+                tiles
+                    .iter()
+                    .any(|(t, tz)| z < *tz && b.0 < t.2 && t.0 < b.2 && b.1 < t.3 && t.1 < b.3)
+            };
+            if self.has_sonar(&blocks[k]) || on_written() {
+                keep.insert(k);
+                tiles.push((b, z));
+            }
+        }
+        keep
     }
 
     /// The rows of the features in no block of a written file, before the collapsed ones.
@@ -273,7 +281,7 @@ impl Merge {
                 Some(false) => rep.skip(
                     r,
                     "no-sonar-in-file",
-                    "its chart file holds no sonar data: no .nv3 of it",
+                    "no sonar data in its tiles: they are not in the .nv3 files",
                 ),
                 None if is_depth(&f.cls) && !self.kept.contains(&r) => {
                     if self.is_sonar(r) {
