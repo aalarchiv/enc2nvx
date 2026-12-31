@@ -15,6 +15,8 @@ trap 'rm -rf "$T"' EXIT
 n=0
 fail() { echo "SMOKE FAILED: $*"; exit 1; }
 ok() { n=$((n + 1)); echo "ok $n - $*"; }
+# Windows (Git Bash) has no file permissions, links, TMPDIR and limits of the kind some checks use
+case $(uname -s) in MINGW* | MSYS*) windows=1 ;; *) windows= ;; esac
 run() { "$BIN" "$@" >"$T/out" 2>"$T/err"; echo $?; }
 
 rc=$(run "$IN" --out "$T/a")
@@ -121,7 +123,7 @@ cp "$IN" "$T/lost/one.geojson"
 cp tests/data/roads.geojson "$T/lost/sub/TWO.GEOJSON"
 rc=$(run "$T/lost" --out "$T/l1")
 [ "$rc" = 2 ] && [ "$(ls "$T/l1/Navionic/Charts" | wc -l)" = 2 ] || fail "X.GEOJSON in a directory is not read"
-if [ "$(id -u)" != 0 ]; then
+if [ "$(id -u)" != 0 ] && [ -z "$windows" ]; then
     chmod 000 "$T/lost/sub"
     rc=$(run "$T/lost" --out "$T/l2")
     [ "$rc" = 1 ] && [ ! -e "$T/l2" ] && grep -q "lost/sub cannot be listed" "$T/err" ||
@@ -136,18 +138,24 @@ if [ "$(id -u)" != 0 ]; then
         fail "an unreadable file: exit $rc, want 1 and the cause"
     chmod 644 "$T/lost/sub/TWO.GEOJSON"
 fi
-ln -s "$T/elsewhere" "$T/lost/link"
-rc=$(run "$T/lost" --out "$T/l5")
-[ "$rc" = 1 ] && grep -q "lost/link is a link to a directory" "$T/err" || fail "a linked directory: exit $rc, want 1"
+if [ -z "$windows" ]; then
+    ln -s "$T/elsewhere" "$T/lost/link"
+    rc=$(run "$T/lost" --out "$T/l5")
+    [ "$rc" = 1 ] && grep -q "lost/link is a link to a directory" "$T/err" || fail "a linked directory: exit $rc, want 1"
+fi
 square 10 10.1 >"$T/feature.geojson"
 rc=$(run "$T/feature.geojson" --out "$T/l6")
 [ "$rc" = 0 ] && [ -s "$T/l6/Navionic/Charts/feature.nv2" ] || fail "a single GeoJSON Feature: exit $rc, want 0"
 echo '{"type":"Point","coordinates":[1,1]}' >"$T/geometry.geojson"
 rc=$(run "$IN" "$T/geometry.geojson" --out "$T/l7")
 [ "$rc" = 1 ] && grep -q "no GeoJSON FeatureCollection" "$T/err" || fail "a file without features: exit $rc, want 1"
-cp "$T/bad/X.000" "$T/Y.000"
-rc=$(TMPDIR="$T/missing" run "$T/Y.000" --out "$T/l8")
-[ "$rc" = 1 ] && grep -q "temporary directory $T/missing" "$T/err" || fail "no temporary directory: the cause is not named"
+if [ -z "$windows" ]; then
+    cp "$T/bad/X.000" "$T/Y.000"
+    rc=$(TMPDIR="$T/missing" run "$T/Y.000" --out "$T/l8")
+    [ "$rc" = 1 ] && grep -q "temporary directory $T/missing" "$T/err" || fail "no temporary directory: the cause is not named"
+else
+    echo "skipped on Windows: unreadable and linked directories, missing temporary directory"
+fi
 ok "unreadable, linked and featureless input is an error with its cause"
 
 # a cell is read by the S-57 driver of GDAL only: a file that names another file is no cell
@@ -178,7 +186,7 @@ for p in "10,-90" "10,90"; do
 done
 # SENC header records, then an edge with 0xffffffff points
 printf '\001\000\010\000\000\000\311\000\140\000\022\000\000\000\001\000\000\000\001\000\000\000\377\377\377\377' >"$T/c.S57"
-(ulimit -v 4000000; exec "$BIN" "$T/c.S57" --out "$T/p1" --threads 1 >"$T/out" 2>"$T/err")
+([ -n "$windows" ] || ulimit -v 4000000; exec "$BIN" "$T/c.S57" --out "$T/p1" --threads 1 >"$T/out" 2>"$T/err")
 rc=$?
 [ "$rc" = 1 ] && [ ! -e "$T/p1" ] && grep -q "c.S57 cannot be read" "$T/err" ||
     fail "a SENC cell with a wrong count: exit $rc, want 1 and no output"
@@ -451,6 +459,7 @@ for bad in "--seal-cid 1122334455667788" "--seal-cid 0xZZ"; do
 done
 ok "seal-cid recomputes the check byte, differs from the demo default, excludes --seal-key, refuses bad values"
 
+if [ -z "$windows" ]; then
 # writing fails part of the way (a file size limit stands in for a full disk): exit 1, and no
 # file of the unfinished card stays
 rc=$(trap '' XFSZ; ulimit -f 1; run "$IN" --out "$T/full" $D)
@@ -478,6 +487,9 @@ rc=$(run "$IN" --out "$T/kill" $D --overwrite)
 [ "$rc" = 2 ] && [ "$(find "$T/kill" -name "*.part")" = "$T/kill/Navionic/Charts/smoke.nv2.part" ] &&
     [ "$(cat "$T/kill/Navionic/Charts/smoke.nv2.part")" = mine ] || fail "a foreign .part file: exit $rc, or it is gone"
 ok "a killed run does not block the next one; foreign files stay"
+else
+    echo "skipped on Windows: failed writes, killed runs (their clean-up is a unit test, too)"
+fi
 
 # the README shows the help text as it is (without the first line, which holds the version)
 "$BIN" --help | sed 1,2d >"$T/help"
