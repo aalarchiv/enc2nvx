@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Arch Linux: makepkg -si
+# GDAL is built in: the Rust bindings (gdal-sys) do not know the version of Arch yet.
+pkgname=enc2nvx
+pkgver=0.3.5
+pkgrel=1
+pkgdesc="Converts S-57 ENC and GeoJSON chart data into nv2 chart cells"
+arch=(x86_64 aarch64)
+url="https://github.com/aalarchiv/enc2nvx"
+license=(AGPL-3.0-or-later)
+depends=(glibc libgcc libstdc++)
+makedepends=(cargo cmake git python sqlite)
+options=(!lto !debug)
+source=("git+$url.git#tag=v$pkgver")
+sha256sums=(SKIP)
+
+prepare() {
+	cd $pkgname
+	cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() {
+	cd $pkgname
+	export CARGO_TARGET_DIR=target
+	cargo build --release --frozen --features bundled
+	python3 scripts/licenses.py >THIRD-PARTY.txt
+}
+
+check() {
+	cd $pkgname
+	export CARGO_TARGET_DIR=target
+	cargo test --release --frozen --features bundled
+	ENC2NVX=target/release/enc2nvx tests/smoke.sh
+}
+
+package() {
+	cd $pkgname
+	install -Dm755 target/release/enc2nvx -t "$pkgdir/usr/bin"
+	install -Dm644 README.md -t "$pkgdir/usr/share/doc/$pkgname"
+	install -Dm644 COPYING THIRD-PARTY.txt -t "$pkgdir/usr/share/licenses/$pkgname"
+}

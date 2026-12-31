@@ -22,6 +22,12 @@ unused-allowed-license = "allow"
 name = "enc2nvx"
 allow = ["AGPL-3.0-or-later"]
 
+# names only a license file: MIT, and the permissive licenses of the parts it lists
+[[licenses.clarify]]
+crate = "gdal-src"
+expression = "MIT"
+license-files = [{ path = "source/LICENSE.TXT", hash = 0x071ad662 }]
+
 [bans]
 multiple-versions = "deny"
 wildcards = "deny"

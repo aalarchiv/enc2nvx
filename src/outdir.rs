@@ -262,7 +262,9 @@ pub fn write_all(out: &Path, files: &[(PathBuf, Vec<u8>)]) -> Result<(), String>
     // in a second pass: the system writes many files at once faster than one after the other
     for (path, _) in files {
         let t = temp(path);
-        if let Err(e) = std::fs::File::open(&t).and_then(|f| f.sync_all()) {
+        // opened for writing: Windows does not flush a file that is open for reading only
+        let file = std::fs::OpenOptions::new().write(true).open(&t);
+        if let Err(e) = file.and_then(|f| f.sync_all()) {
             undo(files.len());
             return Err(format!("{}: {e} -- no charts written", t.display()));
         }

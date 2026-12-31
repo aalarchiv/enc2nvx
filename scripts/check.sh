@@ -10,9 +10,13 @@ if [ -n "$tag" ] && [ "$tag" != "v$cargo_version" ]; then
 	echo "CHECK FAILED: tag $tag, but Cargo.toml has version $cargo_version" >&2
 	exit 1
 fi
+if ! grep -qx "pkgver=$cargo_version" packaging/arch/PKGBUILD; then
+	echo "CHECK FAILED: packaging/arch/PKGBUILD has another version than Cargo.toml ($cargo_version)" >&2
+	exit 1
+fi
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test --quiet
 tests/smoke.sh
-cargo deny check
+cargo deny --all-features check
 echo "CHECK PASSED"

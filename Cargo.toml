@@ -14,3 +14,18 @@ blowfish = "0.10"
 # the field set / null test of OGR, which gdal 0.19 does not wrap (src/ogr.rs)
 gdal-sys = "0.12"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+# only for the feature `bundled`: GDAL with its S-57 driver and nothing else, and GEOS
+gdal-src = { version = "0.3", optional = true, default-features = false, features = ["driver_s57", "geos_static"] }
+# GEOS 3.14.1, exactly: the bytes of a chart depend on the version of GEOS (0.2.5 has a snapshot of 3.15)
+geos-src = { version = "=0.2.4", optional = true }
+# the SQLite in PROJ: compiled in as well (GDAL and PROJ alone would take the one of the system)
+libsqlite3-sys = { version = "0.35", optional = true, features = ["bundled"] }
+
+[features]
+# GDAL, PROJ, SQLite and GEOS are compiled and linked into the program instead of using those of
+# the system (needs cmake, a C++ compiler and the program sqlite3)
+bundled = ["gdal-sys/bundled", "dep:gdal-src", "dep:geos-src", "dep:libsqlite3-sys"]
+
+[patch.crates-io]
+# a newer SQLite than gdal-src 0.3.0 and proj-sys 0.27 allow, see the comment in that directory
+libsqlite3-sys = { path = "vendor/libsqlite3-sys" }

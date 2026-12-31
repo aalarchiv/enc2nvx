@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: CC0-1.0
+# Stands in for the crate of the same name (see [patch.crates-io] in ../../Cargo.toml): SQLite for PROJ, without
+# Rust bindings. gdal-src 0.3.0 and proj-sys 0.27 allow no version >= 0.36, and those contain a SQLite with
+# RUSTSEC-2026-0459. sqlite3.c and sqlite3.h are the unchanged files of the version named below.
+# Remove this directory when a release of gdal-src allows libsqlite3-sys >= 0.39.
+[package]
+name = "libsqlite3-sys"
+version = "0.35.99+sqlite.3.55.0"
+edition = "2021"
+license = "CC0-1.0"
+repository = "https://sqlite.org"
+links = "sqlite3"
+publish = false
+
+[features]
+# names that other crates ask for
+default = []
+bundled = []
+
+[build-dependencies]
+cc = "1"

@@ -24,42 +24,40 @@ charts or plotters. Product names and trademarks belong to their owners.
 
 ## Step by step
 
-You need a computer with Linux, a spare SD card that your plotter can read, and an internet
-connection. Commands are typed in a terminal. The installation was tested on Debian 12 and Ubuntu 22.04
-and 24.04; Windows and macOS are not tested.
+You need a computer with Linux or Windows, a spare SD card that your plotter can read, and an internet
+connection. Commands are typed in a terminal.
 
 ### 1. Install
 
-On Debian or Ubuntu, install the needed packages:
+Download the file for your system from the
+[release page](https://github.com/aalarchiv/enc2nvx/releases/latest). Everything the program needs is
+inside.
+
+| system | file | how |
+|---|---|---|
+| Debian 12, Ubuntu 22.04 and later | `enc2nvx_..._amd64.deb` (PC) or `..._arm64.deb` (such as Raspberry Pi, 64 bit) | `sudo apt install ./enc2nvx_*.deb` |
+| Arch Linux | `PKGBUILD` in `packaging/arch` | copy it into an empty folder, there: `makepkg -si` |
+| other Linux | `enc2nvx-...-linux-....tar.gz` | unpack it, then `sudo cp enc2nvx-*/enc2nvx /usr/local/bin/` |
+| Windows 10 and 11 | `enc2nvx-...-windows-x86_64.zip` | unpack it, open the folder, right-click into it and choose "Open in Terminal"; type `.\enc2nvx` instead of `enc2nvx` in the commands below |
+
+The Windows program is not signed, so Windows may warn before it starts it. `SHA256SUMS` on the release page
+has the checksums of all files. The Windows program is tested automatically, but was not yet tried by hand.
+To build the program yourself, see [Build from source](#build-from-source).
 
 ```sh
-sudo apt update
-sudo apt install build-essential curl pkg-config libgdal-dev libgeos-dev
-```
-
-Install Rust from <https://rustup.rs> (the version in your Linux distribution is often too old; 1.85
-or later is needed):
-
-```sh
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-```
-
-Close the terminal and open a new one. Download the source code of enc2nvx, go into its folder
-(the one with this `README.md`) and install the program:
-
-```sh
-cargo install --locked --path .
 enc2nvx --version
 ```
 
-The last command shows the version if all went well.
+shows the version if all went well.
 
 ### 2. Try it
 
-The source code contains a tiny made-up chart. Convert it, still in the same folder:
+Download the tiny made-up chart
+[smoke.geojson](https://github.com/aalarchiv/enc2nvx/raw/main/tests/data/smoke.geojson), open a
+terminal in the download folder and convert it:
 
 ```sh
-enc2nvx tests/data/smoke.geojson --out test-card
+enc2nvx smoke.geojson --out test-card
 ```
 
 This writes the folder `test-card`. The warning "1 input feature(s) dropped" is expected here: one
@@ -442,6 +440,27 @@ they are not tied to an SD card or a plotter. Three options change this:
 Hex values may have a leading `0x`, spaces and any case. enc2nvx stores no keys, and the reports do
 not contain them.
 
+## Build from source
+
+This works on Linux with the libraries of the system: GDAL 3.4 to 3.12 and GEOS 3.10 or later. It was
+tested on Debian 12 and Ubuntu 22.04 and 24.04.
+
+```sh
+sudo apt install build-essential curl pkg-config libgdal-dev libgeos-dev
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
+
+The second command installs Rust (1.85 or later is needed; the version in your Linux distribution is often
+too old). Open a new terminal, go into the folder with the source code and type:
+
+```sh
+cargo install --locked --path .
+```
+
+`cargo install --locked --path . --features bundled` builds GDAL and GEOS into the program instead, as in the
+packages. That takes about 20 minutes, needs `cmake` and `sqlite3` but no GDAL or GEOS on the system, and
+works with any version of them. The exact bytes of a chart can depend on the version of GEOS.
+
 ## Development
 
 `scripts/check.sh` runs format, lints, tests, the command line test and the dependency policy
@@ -459,16 +478,22 @@ Versions are git tags in semantic versioning (`v0.2.0`). The program takes its v
 | `1a2b3c4` | that revision, in a clone without tags |
 | `0.2.0+nogit` | a source archive without git (version from `Cargo.toml`) |
 
-For a release, set `version` in `Cargo.toml`, commit, then `git tag -a v0.2.0 -m "enc2nvx 0.2.0"`.
-`scripts/check.sh` fails if the tag and `Cargo.toml` differ.
+`scripts/package.sh` builds, tests and packs the program for the system it runs on;
+`scripts/package-linux.sh` and `packaging/arch/build.sh` do it in a container (docker). The GitHub workflow
+`release` does all of them. Started by hand it only builds the packages; a new version tag also puts
+them on the release page.
+
+For a release, set `version` in `Cargo.toml` and `pkgver` in `packaging/arch/PKGBUILD`, commit, then
+`git tag -a v0.2.0 -m "enc2nvx 0.2.0"` and push the tag. `scripts/check.sh` fails if they differ.
 
 ## License and dependencies
 
 AGPL-3.0-or-later (see `COPYING`).
 
-Only source code is released. The program links these native libraries of your system: GDAL 3.4 or
-later with its S-57 driver (MIT) and GEOS 3.10 or later (LGPL-2.1). Your GDAL may bring in more libraries under
-other licenses, which matters if you distribute a binary.
+The packages contain GDAL with its S-57 driver and PROJ (MIT and other permissive licenses), SQLite (public domain),
+GEOS (LGPL-2.1) and the Rust crates; `THIRD-PARTY.txt` in each package has all license texts. A program built
+from source without the feature `bundled` links GDAL and GEOS of your system. Your GDAL may bring in more
+libraries under other licenses, which matters if you distribute such a program.
 
 | direct Rust dependency | license |
 |---|---|
@@ -476,5 +501,5 @@ other licenses, which matters if you distribute a binary.
 | `blowfish` | MIT or Apache-2.0 |
 | `serde_json` | MIT or Apache-2.0 |
 
-`cargo tree --format '{p} {l}'` lists all of them; `cargo deny check` tests their licenses against
+`cargo tree --format '{p} {l}'` lists all of them; `cargo deny --all-features check` tests their licenses against
 `deny.toml`.

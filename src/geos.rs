@@ -17,7 +17,8 @@ type CSeq = *const c_void;
 type Prep = *const c_void;
 type Handler = unsafe extern "C" fn(*const c_char, *mut c_void);
 
-#[link(name = "geos_c")]
+// with the feature `bundled` the crate geos-sys names the libraries
+#[cfg_attr(not(feature = "bundled"), link(name = "geos_c"))]
 extern "C" {
     fn GEOS_init_r() -> Ctx;
     fn GEOS_finish_r(ctx: Ctx);

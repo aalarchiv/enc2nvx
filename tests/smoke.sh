@@ -6,8 +6,9 @@
 # dropped).  Prints SMOKE PASSED or the first failing check, exit 1.
 set -u
 cd "$(dirname "$0")/.."
-cargo build --release --quiet || exit 1
-BIN=target/release/enc2nvx
+# ENC2NVX=<program> tests that program instead of building one
+[ -n "${ENC2NVX:-}" ] || cargo build --release --quiet || exit 1
+BIN=${ENC2NVX:-target/release/enc2nvx}
 IN=tests/data/smoke.geojson
 T=$(mktemp -d "${TMPDIR:-/tmp}/enc2nvx-smoke.XXXXXX")
 trap 'rm -rf "$T"' EXIT
