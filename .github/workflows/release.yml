@@ -28,9 +28,6 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      # Windows: the C runtime is linked into the program
-      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,7 +36,7 @@ jobs:
       - name: The tag names the version in Cargo.toml
         if: github.ref_type == 'tag'
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
-      - name: The program sqlite3, needed to build PROJ
+      - name: Windows, sqlite3 to build PROJ, C runtime inside the program
         if: runner.os == 'Windows'
         run: |
           curl -fsSLo sqlite.zip https://sqlite.org/2026/sqlite-tools-win-x64-3550000.zip
@@ -47,6 +44,8 @@ jobs:
           7z x -bso0 -o"$RUNNER_TEMP/sqlite" sqlite.zip
           rm sqlite.zip
           cygpath -w "$RUNNER_TEMP/sqlite" >>"$GITHUB_PATH"
+          echo "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS=-C target-feature=+crt-static" >>"$GITHUB_ENV"
+          echo "CMAKE_TOOLCHAIN_FILE=$(cygpath -m "$PWD/packaging/windows.cmake")" >>"$GITHUB_ENV"
       - run: ${{ matrix.run }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -73,5 +72,5 @@ jobs:
           cd dist
           sha256sum -- * >SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "enc2nvx ${GITHUB_REF_NAME#v}" \
-            --notes "**NOT FOR NAVIGATION.** Installation: see the README. \`sha256sum -c SHA256SUMS\` checks the files." \
+            --notes "**NOT FOR NAVIGATION.** Installation: see the README. \`sha256sum -c --ignore-missing SHA256SUMS\` checks the files." \
             -- *

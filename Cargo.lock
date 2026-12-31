@@ -115,7 +115,7 @@ dependencies = [
 
 [[package]]
 name = "enc2nvx"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "blowfish",
  "gdal",
