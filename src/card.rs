@@ -111,6 +111,33 @@ fn ids_in_readers(sys_block: &Path) -> Vec<String> {
     out
 }
 
+/// Is the directory `p` on an SD card, a USB stick or another medium one can pull out (Linux)?
+/// `sys`: /sys/dev/block.
+#[cfg(unix)]
+pub fn is_removable(p: &Path, sys: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(m) = std::fs::metadata(p) else {
+        return false;
+    };
+    // the usual split of a Linux device number
+    let dev = m.dev();
+    let major = ((dev >> 8) & 0xfff) | ((dev >> 32) & !0xfff);
+    let minor = (dev & 0xff) | ((dev >> 12) & !0xff);
+    let Ok(node) = sys.join(format!("{major}:{minor}")).canonicalize() else {
+        return false;
+    };
+    // a partition lies in the folder of its disk; a built-in reader's card is "mmcblk" and SD
+    let read = |f: &Path| std::fs::read_to_string(f).unwrap_or_default();
+    node.ancestors().take(2).any(|d| {
+        read(&d.join("removable")).trim() == "1" || read(&d.join("device/type")).trim() == "SD"
+    })
+}
+
+#[cfg(not(unix))]
+pub fn is_removable(_: &Path, _: &Path) -> bool {
+    false
+}
+
 /// The text of `--card-id auto`: the id of the only SD card in a reader.
 pub fn read_id(sys_block: &Path) -> Result<String, String> {
     let ids = ids_in_readers(sys_block);

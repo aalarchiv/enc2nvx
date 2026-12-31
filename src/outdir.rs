@@ -47,6 +47,51 @@ pub fn charts_dir(out: &Path) -> PathBuf {
     out.join("Navionic").join("Charts")
 }
 
+/// The end of the name a file has while it is written.  A file with it that is there before a run
+/// is what an interrupted run left.
+const PART: &str = ".enc2nvx.part";
+
+/// The folders this program writes to.
+fn own_dirs(out: &Path) -> [PathBuf; 4] {
+    let charts = charts_dir(out);
+    [
+        out.to_path_buf(),
+        out.join("Navionic"),
+        charts.clone(),
+        charts.join(crate::ontop::FOLDER),
+    ]
+}
+
+/// The unfinished files of an interrupted run in the card directory `out`.
+fn leftovers(out: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut v = Vec::new();
+    for d in own_dirs(out) {
+        for n in names(&d)?.iter().filter(|n| n.ends_with(PART)) {
+            let p = d.join(n);
+            if std::fs::symlink_metadata(&p)?.is_file() {
+                v.push(p);
+            }
+        }
+    }
+    Ok(v)
+}
+
+/// Does `out` hold nothing but what an interrupted run left: unfinished files and empty folders?
+fn only_leftovers(out: &Path) -> std::io::Result<bool> {
+    let dirs = own_dirs(out);
+    let parts = leftovers(out)?;
+    for d in &dirs {
+        for n in names(d)? {
+            let p = d.join(n);
+            let folder = dirs.contains(&p) && std::fs::symlink_metadata(&p)?.is_dir();
+            if !folder && !parts.contains(&p) {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
+}
+
 /// The number of chart files of the card directory `out`.
 pub fn count_charts(out: &Path) -> Result<usize, String> {
     chart_files(&charts_dir(out))
@@ -78,6 +123,9 @@ pub fn check(out: &Path, key: &[u8], mix: &[u8; 4]) -> Result<usize, String> {
     let dir = charts_dir(out);
     let charts = chart_files(&dir).map_err(unreadable)?;
     if charts.is_empty() {
+        if only_leftovers(out).map_err(unreadable)? {
+            return Ok(0);
+        }
         there.sort();
         there.truncate(8);
         return Err(format!(
@@ -177,22 +225,45 @@ pub fn targets(
     Ok(to)
 }
 
-/// Write all files or none: each one first under a temporary name next to its place, then all
-/// are renamed.  A full disk thus neither leaves half a card nor costs an existing file.
-pub fn write_all(files: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
+/// Write all files or none into the card directory `out`: each one first under a temporary name
+/// next to its place, then all are renamed.  A full disk thus neither leaves half a card nor costs
+/// an existing file.  The data is on the medium before the first file gets its name: a power cut
+/// leaves the old files or the new ones, none of them cut short.  What an earlier interrupted run
+/// left is removed first.
+pub fn write_all(out: &Path, files: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
     let temp = |p: &Path| {
         let mut n = p.file_name().unwrap_or_default().to_os_string();
-        n.push(".part");
+        n.push(PART);
         p.with_file_name(n)
+    };
+    let old = leftovers(out).map_err(|e| format!("cannot inspect {}: {e}", out.display()))?;
+    for p in old {
+        std::fs::remove_file(&p).map_err(|e| {
+            format!(
+                "{}, left by an interrupted run, cannot be removed: {e} -- no charts written",
+                p.display()
+            )
+        })?;
+    }
+    let undo = |n: usize| {
+        for (p, _) in &files[..n] {
+            let _ = std::fs::remove_file(temp(p));
+        }
     };
     for (i, (path, bytes)) in files.iter().enumerate() {
         let t = temp(path);
         let made = std::fs::File::create_new(&t);
         let mine = i + usize::from(made.is_ok());
         if let Err(e) = made.and_then(|mut f| f.write_all(bytes)) {
-            for (p, _) in &files[..mine] {
-                let _ = std::fs::remove_file(temp(p));
-            }
+            undo(mine);
+            return Err(format!("{}: {e} -- no charts written", t.display()));
+        }
+    }
+    // in a second pass: the system writes many files at once faster than one after the other
+    for (path, _) in files {
+        let t = temp(path);
+        if let Err(e) = std::fs::File::open(&t).and_then(|f| f.sync_all()) {
+            undo(files.len());
             return Err(format!("{}: {e} -- no charts written", t.display()));
         }
     }
@@ -208,5 +279,34 @@ pub fn write_all(files: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
             ));
         }
     }
+    // the names, too; not every file system can do that, and the data is safe already
+    for d in own_dirs(out) {
+        let _ = std::fs::File::open(d).and_then(|f| f.sync_all());
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_interrupted_run_is_cleaned_up_and_nothing_else() {
+        let out = std::env::temp_dir().join(format!("enc2nvx-left-{}", std::process::id()));
+        let charts = charts_dir(&out);
+        std::fs::create_dir_all(&charts).unwrap();
+        // killed before the first file, then while writing
+        assert_eq!(check(&out, b"k", &[0; 4]), Ok(0));
+        std::fs::write(charts.join("a.nv2.enc2nvx.part"), "x").unwrap();
+        assert_eq!(check(&out, b"k", &[0; 4]), Ok(0));
+        std::fs::write(charts.join("b.nv2.part"), "mine").unwrap();
+        assert!(check(&out, b"k", &[0; 4]).is_err());
+        let to = charts.join("a.nv2");
+        write_all(&out, &[(to.clone(), b"new".to_vec())]).unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), b"new");
+        let mut left = names(&charts).unwrap();
+        left.sort();
+        assert_eq!(left, ["a.nv2", "b.nv2.part"]);
+        std::fs::remove_dir_all(&out).unwrap();
+    }
 }

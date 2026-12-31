@@ -1,5 +1,13 @@
 {
  "source": "tests/data/areas.geojson",
+ "chart_data": [
+  {
+   "name": "areas",
+   "issued": null,
+   "update": null,
+   "updated": null
+  }
+ ],
  "totals": {
   "input": 39,
   "written": 31,
@@ -69,6 +77,85 @@
    "skipped": 0
   }
  },
+ "lost_depths_and_dangers": [
+  {
+   "source": "areas",
+   "index": 12,
+   "cls": "DEPARE",
+   "reason": "overlap",
+   "name": null,
+   "position": [
+    13.005,
+    54.005
+   ]
+  },
+  {
+   "source": "areas",
+   "index": 14,
+   "cls": "DEPARE",
+   "reason": "degenerate-geometry",
+   "name": null,
+   "position": [
+    14.005,
+    54.005
+   ]
+  },
+  {
+   "source": "areas",
+   "index": 20,
+   "cls": "DEPARE",
+   "reason": "invalid-depth",
+   "name": null,
+   "position": [
+    16.105,
+    54.005
+   ]
+  },
+  {
+   "source": "areas",
+   "index": 21,
+   "cls": "DEPARE",
+   "reason": "invalid-depth",
+   "name": null,
+   "position": [
+    16.20499,
+    54.005
+   ]
+  },
+  {
+   "source": "areas",
+   "index": 22,
+   "cls": "DEPARE",
+   "reason": "invalid-depth",
+   "name": null,
+   "position": [
+    16.305,
+    54.005
+   ]
+  },
+  {
+   "source": "areas",
+   "index": 26,
+   "cls": "DEPARE",
+   "reason": "invalid-depth",
+   "name": null,
+   "position": [
+    16.70499,
+    54.005
+   ]
+  },
+  {
+   "source": "areas",
+   "index": 28,
+   "cls": "DEPARE",
+   "reason": "invalid-depth",
+   "name": null,
+   "position": [
+    16.905,
+    54.005
+   ]
+  }
+ ],
  "drops": [
   {
    "source": "areas",
@@ -85,8 +172,8 @@
    "index": 14,
    "cls": "DEPARE",
    "status": "dropped",
-   "reason": "overlap",
-   "detail": "overlaps land feature(s) [15] but the geometry cannot be tested (ValueError: geometry not representable as a polygon); dropped -- never water over land",
+   "reason": "degenerate-geometry",
+   "detail": "the outline encloses no area",
    "attrs_not_written": [],
    "attrs_not_written_detail": {}
   },

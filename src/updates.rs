@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::feature::Age;
 use crate::seal::crc32;
 
 const CATALOG: &str = "CATALOG.031";
@@ -270,6 +271,16 @@ pub struct Plan {
     /// the name of the update that cancels the cell
     pub withdrawn: Option<String>,
     pub errors: Vec<String>,
+    /// the issue dates: of the cell, then of each of `updates` (and of those GDAL refused)
+    issued: Vec<Vec<u8>>,
+}
+
+impl Plan {
+    /// None: not an S-57 cell with a readable identification.
+    pub fn age(&self) -> Option<Age> {
+        let last = self.issued.get(self.updates.len())?;
+        Some(Age::new(&self.issued[0], self.last, last))
+    }
 }
 
 fn damaged(p: &Path, sum: u32, want: u32) -> String {
@@ -309,8 +320,10 @@ fn check_cell(path: &Path, updates: &[PathBuf], cats: &Catalogs) -> Plan {
         ));
     }
     c.last = base.update;
+    c.issued.push(base.issued.clone());
     let mut good: BTreeMap<usize, &PathBuf> = BTreeMap::new();
     let mut bad: BTreeMap<usize, String> = BTreeMap::new();
+    let mut issued: HashMap<usize, Vec<u8>> = HashMap::new();
     for q in updates {
         let num = number(q).unwrap_or(0);
         let raw = match std::fs::read(q) {
@@ -368,6 +381,7 @@ fn check_cell(path: &Path, updates: &[PathBuf], cats: &Catalogs) -> Plan {
             );
         } else {
             good.insert(num, q);
+            issued.insert(num, u.issued);
             if u.edition == 0 {
                 c.withdrawn = Some(name(q));
             }
@@ -387,6 +401,7 @@ fn check_cell(path: &Path, updates: &[PathBuf], cats: &Catalogs) -> Plan {
         } else if let Some(q) = good.get(&n) {
             if !stop {
                 c.updates.push((*q).clone());
+                c.issued.push(issued.remove(&n).unwrap_or_default());
             }
         } else {
             c.errors.push(format!(

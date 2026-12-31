@@ -78,6 +78,41 @@ pub struct Cell {
     pub records: Vec<(usize, Record)>,
     /// S-57: the layer names as GDAL gives them (`Generic`), by upper-case class name
     pub layer_names: Vec<(String, String)>,
+    pub age: Age,
+}
+
+/// How old the data of an input cell is, as its producer says; days `YYYY-MM-DD`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Age {
+    pub issued: Option<String>,
+    /// the update number of the cell; None: not a chart cell (GeoJSON)
+    pub update: Option<usize>,
+    /// the day of that update
+    pub updated: Option<String>,
+}
+
+impl Age {
+    /// `issued` and `updated` as in the files: `YYYYMMDD`, anything else is no date.
+    pub fn new(issued: &[u8], update: usize, updated: &[u8]) -> Age {
+        let day = |d: &[u8]| {
+            let d = std::str::from_utf8(d).ok().filter(|d| d.len() == 8)?;
+            crate::clock::check_date(&format!("{d}000000")).ok()?;
+            Some(format!("{}-{}-{}", &d[..4], &d[4..6], &d[6..]))
+        };
+        let issued = day(issued);
+        Age {
+            updated: day(updated)
+                .or_else(|| issued.clone())
+                .filter(|_| update > 0),
+            issued,
+            update: Some(update),
+        }
+    }
+
+    /// The day of the last change.
+    pub fn day(&self) -> Option<&str> {
+        self.issued.as_deref().max(self.updated.as_deref())
+    }
 }
 
 /// The whole input.

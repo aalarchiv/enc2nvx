@@ -171,6 +171,15 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             }
             "--no-usage-bands" => layout.usage_bands = false,
             "--ignore-errors" => layout.ignore_errors = true,
+            "--default-class" => {
+                let v = value()?.to_uppercase();
+                if !enc2nvx::tables::get().classes.contains_key(&v) {
+                    return Err(format!(
+                        "{arg} needs an S-57 class such as LNDARE, not {v:?}"
+                    ));
+                }
+                layout.default_class = Some(v);
+            }
             "--promote-marks" => layout.promote_marks = true,
             "--on-top" => layout.on_top = true,
             "--nested-areas" => {
@@ -292,6 +301,10 @@ options:
   --overwrite        replace charts and reports of the same name in DIR; without it
                      nothing that exists is changed. Other files stay in any case
   --force            the same as --overwrite
+  --default-class CLASS
+                     the S-57 class of the GeoJSON features that name none, for example
+                     LNDARE. Default: such features are left out, and a file in which no
+                     feature names its class is refused
   --ignore-errors    convert although update files are missing or damaged or a cell
                      cannot be read: such a cell is as of its last good update or
                      left out; report.txt names every error (exit code 2)
@@ -470,7 +483,10 @@ fn convert(args: &[String]) -> ExitCode {
     }
     let replaced = to.iter().filter(|(_, old)| *old).count();
     let stamp = enc2nvx::report::date_stamp(&o.date);
-    let mut written = Vec::new();
+    for (_, _, rep) in &mut reports {
+        rep.check_age(&o.date);
+    }
+    let mut texts = Vec::new();
     let mut totals = Vec::new();
     for (i, (txt, _, rep)) in reports.iter().enumerate() {
         let (p_txt, p_jsn) = (&report_to[2 * i].0, &report_to[2 * i + 1].0);
@@ -480,24 +496,31 @@ fn convert(args: &[String]) -> ExitCode {
         }
         let mut j = String::new();
         enc2nvx::pyfmt::json_pretty(&rep.to_value(enc2nvx::report::head_at(&stamp)), 0, &mut j);
-        written.push((p_txt.clone(), rep.to_text("enc2nvx", &stamp).into_bytes()));
-        written.push((p_jsn.clone(), j.into_bytes()));
+        texts.push((p_txt.clone(), rep.to_text("enc2nvx", &stamp).into_bytes()));
+        texts.push((p_jsn.clone(), j.into_bytes()));
     }
     if let Err(e) = std::fs::create_dir_all(&charts) {
         return fail(format!("{}: {e}", charts.display()));
     }
-    for ((_, img), (path, old)) in files.into_iter().zip(to) {
+    // the charts first: a run that ends between two names leaves no reports without charts
+    let new: Vec<bool> = to.iter().map(|(_, old)| !old).collect();
+    let mut written: Vec<(PathBuf, Vec<u8>)> = files
+        .into_iter()
+        .zip(to)
+        .map(|((_, img), (path, _))| (path, img))
+        .collect();
+    written.extend(texts);
+    written.extend(card_files);
+    if let Err(e) = outdir::write_all(out, &written) {
+        return fail(e);
+    }
+    for (new, (path, img)) in new.into_iter().zip(&written) {
         enc2nvx::say!(
             "[enc2nvx] chart file {}: {} bytes{}",
             path.display(),
             img.len(),
-            if old { " (replaces the old one)" } else { "" }
+            if new { "" } else { " (replaces the old one)" }
         );
-        written.push((path, img));
-    }
-    written.extend(card_files);
-    if let Err(e) = outdir::write_all(&written) {
-        return fail(e);
     }
     if let Some((_, _, until)) = &validity {
         say_validity(out, until);
@@ -514,6 +537,9 @@ fn convert(args: &[String]) -> ExitCode {
                 " (--on-top shows the new ones)"
             }
         );
+    }
+    if let Some(t) = reports[0].2.age_text() {
+        enc2nvx::say!("[enc2nvx] chart data: {t}");
     }
     for (txt, path, t) in &totals {
         enc2nvx::say!(
@@ -540,13 +566,15 @@ fn convert(args: &[String]) -> ExitCode {
     }
     let mut said: Vec<&str> = Vec::new();
     for w in reports.iter().flat_map(|(_, _, r)| &r.warnings) {
-        let shown = [enc2nvx::report::INPUT_ERROR, enc2nvx::report::WITHDRAWN];
+        use enc2nvx::report::{INPUT_ERROR, OLD_CHARTS, WITHDRAWN};
+        let shown = [INPUT_ERROR, WITHDRAWN, OLD_CHARTS];
         if shown.contains(&w.kind.as_str()) && !said.contains(&w.detail.as_str()) {
             enc2nvx::say_err!("enc2nvx: warning: {}", w.detail);
             said.push(&w.detail);
         }
     }
-    for (_, path, t) in &totals {
+    for ((_, path, t), (_, _, rep)) in totals.iter().zip(&reports) {
+        say_unsafe(rep, path);
         if t.all.dropped > 0 {
             enc2nvx::say_err!(
                 "enc2nvx: warning: {} input feature(s) dropped -- they are listed in {} (exit code 2)",
@@ -555,6 +583,12 @@ fn convert(args: &[String]) -> ExitCode {
             );
         }
     }
+    if enc2nvx::card::is_removable(out, std::path::Path::new("/sys/dev/block")) {
+        enc2nvx::say!(
+            "[enc2nvx] {} is on a removable medium: eject it before you pull it out",
+            out.display()
+        );
+    }
     ExitCode::from(
         reports
             .iter()
@@ -562,6 +596,55 @@ fn convert(args: &[String]) -> ExitCode {
             .max()
             .unwrap_or(0),
     )
+}
+
+/// So many lost depths and dangers are named on the console.
+const MAX_NAMED: usize = 10;
+
+/// On the console: the depths, dangers and marks that are not in the chart, and the depths left out
+/// because they cannot be right.
+fn say_unsafe(rep: &enc2nvx::report::Report, path: &std::path::Path) {
+    let say = |head: String, lines: Vec<String>| {
+        if lines.is_empty() {
+            return;
+        }
+        enc2nvx::say_err!("enc2nvx: warning: {head}");
+        for l in lines.iter().take(MAX_NAMED) {
+            enc2nvx::say_err!("  {l}");
+        }
+        if lines.len() > MAX_NAMED {
+            let more = lines.len() - MAX_NAMED;
+            enc2nvx::say_err!("  ... and {more} more in {}", path.display());
+        }
+    };
+    let lost: Vec<String> = rep
+        .lost()
+        .map(|r| {
+            let name = r.name.as_ref().map_or(String::new(), |n| format!(" {n:?}"));
+            format!(
+                "{} #{} of {}{name} at {}: {}",
+                r.cls,
+                r.index,
+                r.source,
+                r.position(),
+                r.reason.unwrap_or("")
+            )
+        })
+        .collect();
+    say(
+        format!(
+            "NOT IN THE CHART: {} depth(s), danger(s) or mark(s) of the input",
+            lost.len()
+        ),
+        lost,
+    );
+    let bad: Vec<String> = rep
+        .warnings
+        .iter()
+        .filter(|w| w.kind == enc2nvx::report::UNUSABLE_DEPTH)
+        .map(|w| w.detail.clone())
+        .collect();
+    say(format!("{} unusable depth(s)", bad.len()), bad);
 }
 
 /// The validity file for the SD card `id`, and the config file where there is none -> [(path, bytes)].
@@ -593,10 +676,15 @@ fn card_root_files(
 fn say_validity(out: &std::path::Path, until: &str) {
     let over = until.replace('-', "").as_str() < &enc2nvx::clock::now_utc()[..8];
     enc2nvx::say!(
-        "[enc2nvx] {}: charts valid until {until}{}, for this SD card only",
-        out.join(enc2nvx::card::VALIDITY).display(),
-        if over { " (that is over)" } else { "" }
+        "[enc2nvx] {}: charts valid until {until}, for this SD card only",
+        out.join(enc2nvx::card::VALIDITY).display()
     );
+    if over {
+        enc2nvx::say_err!(
+            "enc2nvx: warning: the validity is over since {until}: the plotter will not offer its \
+             depth options"
+        );
+    }
 }
 
 /// `activate DIR --card-id HEX|auto`: the validity file for charts that are there already.
@@ -653,7 +741,7 @@ fn activate(args: &[String]) -> ExitCode {
             ));
         }
         let files = card_root_files(&dir, id, &title, &until, &vendor, true)?;
-        outdir::write_all(&files)
+        outdir::write_all(&dir, &files)
     });
     if let Err(e) = done {
         enc2nvx::say_err!("enc2nvx: error: {e}");

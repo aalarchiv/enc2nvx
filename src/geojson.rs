@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! GeoJSON input: property `s57` (or `class`) names the S-57 class; without it polygons are
-//! LNDARE and everything else COALNE.  Every other property is an attribute (key upper case,
+//! GeoJSON input: property `s57` (or `class`) names the S-57 class; a feature without
+//! it is dropped, a file without any is refused, unless a default class is given.  Every other property is an attribute (key upper case,
 //! value as parsed).  The third coordinate of a point is kept as its Z.
 
 use std::path::Path;
@@ -97,7 +97,7 @@ fn list(c: &J) -> Result<&Vec<J>, InputError> {
 
 /// One GeoJSON file (a FeatureCollection or a single Feature) -> a cell named after the file
 /// stem.  Anything else is an error: it would give an empty chart without a word.
-pub fn read(path: &Path) -> Result<Cell, InputError> {
+pub fn read(path: &Path, default_class: Option<&str>) -> Result<Cell, InputError> {
     let text = std::fs::read_to_string(path).map_err(|e| InputError(e.to_string()))?;
     let gj: J = serde_json::from_str(&text).map_err(|e| InputError(e.to_string()))?;
     let mut cell = Cell {
@@ -109,6 +109,7 @@ pub fn read(path: &Path) -> Result<Cell, InputError> {
         source: Source::GeoJson,
         records: Vec::new(),
         layer_names: Vec::new(),
+        age: Default::default(),
     };
     let feats = match gj.get("features").and_then(J::as_array) {
         Some(l) => l.as_slice(),
@@ -139,10 +140,7 @@ pub fn read(path: &Path) -> Result<Cell, InputError> {
             .find(|v| truthy(v));
         let cls = match named {
             Some(v) => py_str(v),
-            None => match t {
-                Some("Polygon") | Some("MultiPolygon") => "LNDARE".into(),
-                _ => "COALNE".into(),
-            },
+            None => default_class.unwrap_or("").into(),
         }
         .to_uppercase();
         let drop = |reason, detail: String, early| Record::Drop {
@@ -152,6 +150,11 @@ pub fn read(path: &Path) -> Result<Cell, InputError> {
             early,
             attrs: Vec::new(),
         };
+        if cls.is_empty() {
+            let detail = "no property s57 (or class) with the S-57 class".to_string();
+            cell.records.push((i, drop("no-class", detail, true)));
+            continue;
+        }
         if matches!(t, Some("Point") | Some("MultiPoint")) && c.is_none() {
             t = None;
             t_val = Value::Null;
@@ -237,6 +240,15 @@ pub fn read(path: &Path) -> Result<Cell, InputError> {
                 attrs,
             }),
         ));
+    }
+    let no_class = |r: &(usize, Record)| matches!(&r.1, Record::Drop { cls, .. } if cls.is_empty());
+    if !cell.records.is_empty() && cell.records.iter().all(no_class) {
+        return Err(InputError(format!(
+            "none of its {} feature(s) says what it is. Each one needs a property s57 with its S-57 \
+             class, for example \"s57\": \"DEPARE\"; --default-class CLASS gives one class to all \
+             that have none",
+            cell.records.len()
+        )));
     }
     Ok(cell)
 }

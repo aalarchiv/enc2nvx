@@ -203,9 +203,35 @@ pub fn world_parts(
     Ok(out)
 }
 
+/// GDAL's class and attribute tables with the inland classes it lacks (data/gdal_s57/README.md): without
+/// them the lateral buoys and beacons of rivers come without class and attributes.
+fn class_tables() {
+    static DONE: std::sync::Once = std::sync::Once::new();
+    const DIR: &str = "/vsimem/enc2nvx-s57";
+    DONE.call_once(|| {
+        let files: [(&str, &[u8]); 2] = [
+            (
+                "s57objectclasses.csv",
+                include_bytes!("../data/gdal_s57/s57objectclasses.csv"),
+            ),
+            (
+                "s57attributes.csv",
+                include_bytes!("../data/gdal_s57/s57attributes.csv"),
+            ),
+        ];
+        let made = files.iter().all(|(name, text)| {
+            gdal::vsi::create_mem_file(format!("{DIR}/{name}"), text.to_vec()).is_ok()
+        });
+        if made {
+            let _ = gdal::config::set_config_option("S57_CSV", DIR);
+        }
+    });
+}
+
 /// How GDAL opens a cell: with its S-57 driver only.  Any other driver would be chosen by the
 /// content of the file, and some (VRT) read further files or network addresses named in it.
 fn s57_only() -> DatasetOptions<'static> {
+    class_tables();
     DatasetOptions {
         open_flags: GdalOpenFlags::GDAL_OF_VECTOR | GdalOpenFlags::GDAL_OF_READONLY,
         allowed_drivers: Some(&["S57"]),
@@ -247,6 +273,7 @@ fn read_s57(path: &Path) -> Result<Cell, InputError> {
         source: Source::S57,
         records: Vec::new(),
         layer_names: Vec::new(),
+        age: Default::default(),
     };
     let mut index = 0usize;
     for mut layer in ds.layers() {
@@ -473,7 +500,13 @@ fn plan_updates(
 /// Update files are applied.  A bad update or an unreadable file is an error that names what is
 /// wrong; with `ignore_errors` it is a note of the input instead: the cell stands as of its
 /// last good update, an unreadable one is left out.
-pub fn read_input<Q: AsRef<Path>>(paths: &[Q], ignore_errors: bool) -> Result<Input, InputError> {
+///
+/// `default_class`: the class of the GeoJSON features that name none.
+pub fn read_input<Q: AsRef<Path>>(
+    paths: &[Q],
+    ignore_errors: bool,
+    default_class: Option<&str>,
+) -> Result<Input, InputError> {
     let mut files = find_inputs(paths)?;
     let mut input = Input::default();
     let mut used: HashMap<String, &PathBuf> = HashMap::new();
@@ -504,15 +537,20 @@ pub fn read_input<Q: AsRef<Path>>(paths: &[Q], ignore_errors: bool) -> Result<In
             .map(|k| (k, read_cell(&files.cells[k], &plans[k].updates)))
             .collect()
     });
-    for (c, path) in read.into_iter().zip(&files.cells) {
+    for ((c, path), plan) in read.into_iter().zip(&files.cells).zip(&plans) {
         match c {
-            Ok(c) => input.cells.push(c),
+            Ok(mut c) => {
+                if let Some(age) = plan.age() {
+                    c.age = age;
+                }
+                input.cells.push(c);
+            }
             Err(e) => unreadable(format!("{} cannot be read: {e}", path.display()))?,
         }
     }
     let mut empty = Vec::new();
     for g in &files.geojsons {
-        let mut cell = match geojson::read(g) {
+        let mut cell = match geojson::read(g, default_class) {
             Ok(c) => c,
             Err(e) => {
                 unreadable(format!("{} cannot be read: {e}", g.display()))?;
@@ -540,4 +578,30 @@ pub fn read_input<Q: AsRef<Path>>(paths: &[Q], ignore_errors: bool) -> Result<In
     }
     input.notes.extend(empty);
     Ok(input)
+}
+
+#[cfg(test)]
+mod tests {
+    /// GDAL looks a class up by its number and refuses a row with a very long attribute list
+    /// without a word: the objects would lose class and attributes again.
+    #[test]
+    fn gdal_class_table() {
+        let table = include_str!("../data/gdal_s57/s57objectclasses.csv");
+        let rows: Vec<&str> = table.lines().skip(1).collect();
+        let code = |l: &str| l.split(',').next().and_then(|c| c.parse::<u32>().ok());
+        let known: Vec<u32> = rows.iter().filter_map(|l| code(l)).collect();
+        assert_eq!(known.len(), rows.len());
+        assert!(rows.iter().all(|l| l.matches(';').count() <= 150));
+        for l in include_str!("../data/s57_classes.tsv").lines() {
+            let mut f = l.split('\t');
+            let (Some(Ok(n)), Some(acr)) = (f.next().map(str::parse::<u32>), f.next()) else {
+                continue;
+            };
+            if (17000..20000).contains(&n) {
+                let row = rows.iter().find(|l| code(l) == Some(n));
+                let row = row.unwrap_or_else(|| panic!("class {n} {acr} is missing"));
+                assert!(row.replace('"', "").contains(&format!(",{acr},")), "{row}");
+            }
+        }
+    }
 }

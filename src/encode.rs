@@ -545,7 +545,6 @@ fn feature_record(
 /// A sounding depth in metres -> the flagged u16.
 fn flagged_depth(v: &Value) -> Result<u16, WriteError> {
     let d = match v {
-        Value::Null => 0.0,
         Value::Int(i) => *i as f64,
         Value::Bool(b) => *b as u8 as f64,
         Value::Float(f) => *f,
@@ -556,8 +555,13 @@ fn flagged_depth(v: &Value) -> Result<u16, WriteError> {
     }
     Ok(if d.abs() < 819.2 {
         ((crate::labels::cut(d, 10.0) as i64) & 0x3FFF) as u16
-    } else {
+    } else if d.abs() < 8192.0 {
         (((crate::labels::cut(d, 1.0) as i64) & 0x3FFF) | 0x4000) as u16
+    } else if d.abs() < 81920.0 {
+        // 14 bits with sign: the deepest places in steps of 10 m
+        (((crate::labels::cut(d, 0.1) as i64) & 0x3FFF) | 0x8000) as u16
+    } else {
+        return err(format!("sounding depth {d} is out of range"));
     })
 }
 
@@ -1717,6 +1721,9 @@ mod tests {
         assert_eq!(flagged_depth(&Value::Float(-1.25)), Ok(0x3FF3));
         assert_eq!(flagged_depth(&Value::Float(7.97)), Ok(79));
         assert_eq!(flagged_depth(&Value::Float(1000.0)), Ok(0x43E8));
-        assert_eq!(flagged_depth(&Value::Null), Ok(0));
+        assert_eq!(flagged_depth(&Value::Float(8191.0)), Ok(0x5FFF));
+        assert_eq!(flagged_depth(&Value::Float(8192.0)), Ok(0x8000 | 819));
+        assert_eq!(flagged_depth(&Value::Float(10935.0)), Ok(0x8000 | 1093));
+        assert!(flagged_depth(&Value::Null).is_err());
     }
 }

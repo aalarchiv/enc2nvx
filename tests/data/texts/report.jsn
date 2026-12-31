@@ -1,5 +1,13 @@
 {
  "source": "tests/data/texts.geojson",
+ "chart_data": [
+  {
+   "name": "texts",
+   "issued": null,
+   "update": null,
+   "updated": null
+  }
+ ],
  "totals": {
   "input": 45,
   "written": 45,
@@ -117,6 +125,7 @@
    "skipped": 0
   }
  },
+ "lost_depths_and_dangers": [],
  "drops": [],
  "skipped": [],
  "class_mappings": [],

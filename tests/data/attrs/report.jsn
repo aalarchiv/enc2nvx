@@ -1,5 +1,13 @@
 {
  "source": "tests/data/attrs.geojson",
+ "chart_data": [
+  {
+   "name": "attrs",
+   "issued": null,
+   "update": null,
+   "updated": null
+  }
+ ],
  "totals": {
   "input": 8,
   "written": 6,
@@ -45,6 +53,19 @@
    "skipped": 0
   }
  },
+ "lost_depths_and_dangers": [
+  {
+   "source": "attrs",
+   "index": 6,
+   "cls": "DEPARE",
+   "reason": "invalid-depth",
+   "name": null,
+   "position": [
+    10.05,
+    54.05003
+   ]
+  }
+ ],
  "drops": [
   {
    "source": "attrs",
@@ -168,6 +189,10 @@
   ]
  },
  "warnings": [
+  {
+   "kind": "unusable-depth",
+   "detail": "SOUNDG #2 of attrs.geojson at 54.30000, 10.30000: 1 of 3 sounding(s) left out: 1 without a depth, 0 with a depth outside -20..12000 m"
+  },
   {
    "kind": "attr-no-nav-slot-preserved",
    "detail": "SORDAT on 2 input feature(s) has no slot on any class of the chart format; the VALUE is kept in this report (attr_not_written_detail rows / attrs_no_slot), not written to the cell, not silently lost"

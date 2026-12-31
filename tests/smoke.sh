@@ -183,6 +183,46 @@ rc=$?
     fail "a SENC cell with a wrong count: exit $rc, want 1 and no output"
 ok "positions off the globe and wrong counts are errors"
 
+# depths that are missing or cannot be right: no sounding of 0 m, no silent loss
+feat() { printf '{"type":"Feature","properties":%s,"geometry":{"type":"Point","coordinates":%s}}' "$1" "$2"; }
+W='{"s57":"WRECKS","OBJNAM":"Anna"'
+one() { # name properties coordinates; a second wreck makes sure that there is a chart
+    collection "$(feat "$2" "$3"),$(feat '{"s57":"WRECKS"}' '[10.01,54.01]')" >"$T/$1.geojson"
+    run "$T/$1.geojson" --out "$T/o_$1" $D
+}
+rc=$(one none '{"s57":"SOUNDG"}' '[10,54]')
+[ "$rc" = 2 ] && grep -q "NOT IN THE CHART: 1 " "$T/err" && grep -q "SOUNDG #0 of none at 54.0000., 10.0000.: sounding-without-depth" "$T/err" &&
+    grep -q "NOT IN THE CHART: 1 " "$T/o_none/report.txt" && grep -q "lost_depths_and_dangers" "$T/o_none/report.jsn" ||
+    fail "a sounding without a depth: exit $rc, want 2 and its place"
+collection "$(feat '{"s57":"SOUNDG"}' '[10,54]')" >"$T/only.geojson"
+rc=$(run "$T/only.geojson" --out "$T/only")
+[ "$rc" = 1 ] && [ ! -e "$T/only" ] && grep -q "nothing to convert: all 1 .*sounding-without-depth 1" "$T/err" ||
+    fail "only a sounding without a depth: exit $rc, want 1 and the reason"
+rc=$(one zero '{"s57":"SOUNDG"}' '[10,54,0]')
+[ "$rc" = 0 ] && [ ! -s "$T/err" ] || fail "a sounding of 0 m: exit $rc, want 0 and no warning"
+rc=$(one deep '{"s57":"SOUNDG"}' '[10,54,99999]')
+[ "$rc" = 2 ] && grep -q "invalid-depth" "$T/err" || fail "a sounding of 99999 m: exit $rc, want 2"
+rc=$(one nodep "$W}" '[10,54]')
+[ "$rc" = 0 ] && [ ! -s "$T/err" ] || fail "a wreck without a depth: exit $rc, want 0 and no warning"
+for v in -99999 99999 '"3,5"'; do
+    rm -rf "$T/o_nodep2"
+    rc=$(one nodep2 "$W,\"VALSOU\":$v}" '[10,54]')
+    [ "$rc" = 2 ] && grep -q "1 unusable depth" "$T/err" && grep -q "TOTAL  *2  *2  *0" "$T/o_nodep2/report.txt" ||
+        fail "a wreck with the depth $v: exit $rc, want 2, a warning and the wreck in the chart"
+done
+ok "missing and impossible depths are left out and named with their place"
+
+# GeoJSON that does not say what it is: no coastline, no land
+rc=$(collection "$(feat '{}' '[10,54]')" >"$T/noclass.geojson"; run "$T/noclass.geojson" --out "$T/nc")
+[ "$rc" = 1 ] && [ ! -e "$T/nc" ] && grep -q "needs a property s57" "$T/err" || fail "no class at all: exit $rc, want 1"
+rc=$(run "$T/noclass.geojson" --out "$T/nc" --default-class uwtroc)
+[ "$rc" = 0 ] && grep -q "^UWTROC  *1  *1 " "$T/nc/report.txt" || fail "--default-class: exit $rc, want 0"
+rc=$(run "$T/noclass.geojson" --out "$T/nc2" --default-class PARK)
+[ "$rc" = 1 ] && [ ! -e "$T/nc2" ] && grep -q "default-class" "$T/err" || fail "--default-class PARK: exit $rc, want 1"
+rc=$(one some '{"class":""}' '[10,54]')
+[ "$rc" = 2 ] && grep -q "no-class" "$T/o_some/report.txt" || fail "one feature without a class: exit $rc, want 2"
+ok "GeoJSON features without a class are left out, a file without any is refused"
+
 # Sonar chart files: only with --sonar, next to the unchanged chart, with their own report
 rc=$(run tests/data/sonar.geojson --out "$T/s0" $D)
 [ "$rc" = 0 ] && [ -z "$(find "$T/s0" -name "*.nv3")" ] || fail "an .nv3 file without --sonar"
@@ -236,12 +276,13 @@ cp -r "$T/v" "$T/v2"
 rc=$(run activate "$T/v2" --card-id $ID --valid-until 2027-01-01 --chart-title "Converted chart smoke")
 [ "$rc" = 0 ] && diff -r "$T/v" "$T/v2" >/dev/null || fail "activate: exit $rc, or not the files of --card-id"
 rc=$(run activate "$T/v2" --card-id $ID --valid-until 2020-01-01)
-[ "$rc" = 0 ] && grep -q "that is over" "$T/out" || fail "activate with a day in the past: exit $rc or no hint"
+[ "$rc" = 0 ] && grep -q "warning: the validity is over since 2020-01-01" "$T/err" || fail "activate with a day in the past: exit $rc or no hint"
 for bad in "--card-id 12" "--card-id $ID --valid-until 2027-02-30" "--valid-until 2027-01-01" ""; do
     rc=$(run activate "$T/v2" $bad)
     [ "$rc" = 1 ] || fail "activate $bad: exit $rc, want 1"
 done
 rc=$(run "$IN" --out "$T/v3" --valid-until 2027-01-01)
+grep -q "chart data: 1 input cell(s), date unknown" "$T/v/report.txt" || fail "no line about the age of the charts"
 [ "$rc" = 1 ] && [ ! -e "$T/v3" ] || fail "--valid-until without --card-id: exit $rc, want 1 and no output"
 rc=$(run activate "$T/missing" --card-id $ID)
 [ "$rc" = 1 ] && [ ! -e "$T/missing" ] || fail "activate without a card: exit $rc, want 1"
@@ -339,7 +380,7 @@ ok "--vendor and --chart-title are stored; too long ones are refused"
 
 "$BIN" --help >"$T/help" || fail "--help exit"
 # the options --help names are exactly these
-want="--card-id --chart-title --date --expiration --force --help --ignore-errors --max-blocks --nested-areas
+want="--card-id --chart-title --date --default-class --expiration --force --help --ignore-errors --max-blocks --nested-areas
 --no-usage-bands --on-top --out --overview --overwrite --producer --promote-marks --seal-cid --seal-key --seal-mix
 --sonar --sub-cid --threads --valid-until --vendor --version --zmin"
 got=$(grep -o -E -- "--[a-z][a-z-]*" "$T/help" | sort -u | tr '\n' ' ')
@@ -420,6 +461,22 @@ rc=$(trap '' XFSZ; ulimit -f 1; run "$IN" --out "$T/fresh2" $D --overwrite)
 [ "$rc" = 1 ] || fail "a failed overwrite: exit $rc, want 1"
 sums "$T/fresh2" | cmp -s - "$T/before" || fail "a failed overwrite costs the old files"
 ok "a failed write leaves no unfinished card and keeps the files that were there"
+
+grep -q "chart file" "$T/out" && fail "a failed write names chart files"
+
+# a run that is killed while it writes: the next one succeeds and cleans up, a foreign file stays
+# (a file size limit nobody handles kills the program in the middle of a file)
+(ulimit -c 0; ulimit -f 1; exec "$BIN" "$IN" --out "$T/kill" $D >/dev/null 2>&1) 2>/dev/null
+[ -n "$(find "$T/kill" -name "*.part")" ] || fail "the killed run left no unfinished file: the test tests nothing"
+rc=$(run "$IN" --out "$T/kill" $D)
+[ "$rc" = 2 ] && [ -z "$(find "$T/kill" -name "*.part")" ] && diff -r "$T/kill" "$T/d1" >/dev/null ||
+    fail "after a killed run: exit $rc, want 2, the normal card and no unfinished file"
+echo mine >"$T/kill/Navionic/Charts/smoke.nv2.part"
+(ulimit -c 0; ulimit -f 1; exec "$BIN" "$IN" --out "$T/kill" $D --overwrite >/dev/null 2>&1) 2>/dev/null
+rc=$(run "$IN" --out "$T/kill" $D --overwrite)
+[ "$rc" = 2 ] && [ "$(find "$T/kill" -name "*.part")" = "$T/kill/Navionic/Charts/smoke.nv2.part" ] &&
+    [ "$(cat "$T/kill/Navionic/Charts/smoke.nv2.part")" = mine ] || fail "a foreign .part file: exit $rc, or it is gone"
+ok "a killed run does not block the next one; foreign files stay"
 
 # the README shows the help text as it is (without the first line, which holds the version)
 "$BIN" --help | sed 1,2d >"$T/help"

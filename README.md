@@ -1,23 +1,23 @@
 # enc2nvx
 
-> # ⚠ This is a private research project, not for public. Do not use.
->
-> **NOT FOR NAVIGATION.** This program cannot make valid ENCs or any other official chart. Whatever it
-> writes is **not** an ENC, even if it was made from one: it is not checked or approved by any
-> hydrographic office, does not meet the carriage requirements for ships, and must never be used to
-> navigate or to plan a passage.
+> **NOT FOR NAVIGATION.** This is a private research project. It cannot make valid ENCs or any other
+> official chart. Whatever it writes is **not** a proven ENC, even if it was made from one:
+> it is not checked or approved by any hydrographic office, does not meet the carriage requirements
+> for ships, and must never be used to navigate or to plan a passage.
 >
 > Rocks, depths, marks and other dangers can be missing, moved or drawn wrongly, without any warning.
 > Navigate only with official, up-to-date charts. There is no warranty (see `COPYING`).
 
-Research on converting electronic chart data into a chart plotter's file format.
+Research on converting electronic chart data into a file format that can be read by many commercial
+marine chart plotters capable of displaying Navionics type maps.
 
 You give it official electronic charts (S-57 ENC, or the SENC files of OpenCPN) or your own chart
 data (GeoJSON). It writes chart files in the nv2 format, for plotters that read charts from a
 folder `Navionic/Charts` on an SD card.
 
-**Status: early development.** Converted ENC charts were loaded and drawn on one plotter model. Other
-models and software versions are untested, so your plotter may not show them.
+**Status: early development.** Converted charts were loaded and drawn on a Simrad Go7 plotter running
+B&G Vulcan firmware with stock MFDapp and unmodified Navionics library.
+Other models and software versions are untested, so your plotter may not show them.
 
 This is an independent project. It is not affiliated with, endorsed or supported by any maker of
 charts or plotters. Product names and trademarks belong to their owners.
@@ -94,7 +94,7 @@ Replace `ENC_ROOT` by the folder with your charts. The result is in the new fold
 | `card/report.txt` | what was converted and what was left out, with the reasons |
 | `card/report.jsn` | the same for programs (JSON) |
 
-Look into `report.txt`. It is normal that a few objects are left out, because the chart format does
+Look into `report.txt`; missing depths and dangers come first. It is normal that a few objects are left out, because the chart format does
 not have everything an ENC has.
 
 ### 5. Copy to the SD card
@@ -118,7 +118,8 @@ enc2nvx activate /media/me/SDCARD --card-id auto
 ```
 
 USB readers do not tell the id of the card; `--card-id` then needs the 32 digits. The charts are valid for one
-year; `--valid-until 2027-06-30` sets another day. Everything else about the charts stays the same, and they are drawn
+year; `--valid-until 2027-06-30` sets another day. The year counts from the day of
+the conversion, not from the age of the charts, so convert fresh ones. Everything else about the charts stays the same, and they are drawn
 without this step, too.
 
 This was tried on one plotter model. A card holding only the files enc2nvx writes was accepted and drawn.
@@ -144,6 +145,8 @@ depth options also need the plotter to have a position fix; without one it repor
 | `already holds ... pass --overwrite` | These charts are in the folder already. Add `--overwrite` to replace them, or choose another name after `--out`. |
 | `has another key than the new charts` | The folder holds charts made for something else, for example for one SD card. Choose another name after `--out`. |
 | an update file is missing or damaged, or a cell cannot be read | Download the charts again. If an old chart is better than none, add `--ignore-errors`; `report.txt` names what is out of date or missing. |
+| `none of its ... feature(s) says what it is` | The GeoJSON file does not name S-57 classes: see `GeoJSON` in [What happens to the data](#what-happens-to-the-data). |
+| `NOT IN THE CHART` | A depth area, a sounding, a danger or a mark is missing in the new chart. Look at the place in the official chart and keep it in mind. |
 | the plotter does not show the charts | Check the folder names on the SD card, the chart source and the sonar chart option (steps 5 and 6). Zoom in to the area of the charts. Your plotter model may also not be supported. |
 | wind turbines or roads are missing | Set the chart details of the plotter to show everything. |
 | rocks, wrecks or buoys are missing when zoomed out | Convert again with `--promote-marks` (see [What happens to the data](#what-happens-to-the-data)). |
@@ -245,6 +248,10 @@ options:
   --overwrite        replace charts and reports of the same name in DIR; without it
                      nothing that exists is changed. Other files stay in any case
   --force            the same as --overwrite
+  --default-class CLASS
+                     the S-57 class of the GeoJSON features that name none, for example
+                     LNDARE. Default: such features are left out, and a file in which no
+                     feature names its class is refused
   --ignore-errors    convert although update files are missing or damaged or a cell
                      cannot be read: such a cell is as of its last good update or
                      left out; report.txt names every error (exit code 2)
@@ -326,17 +333,33 @@ Details for those who want to know why a chart looks as it does.
   an unreadable one is left out; use this if an old chart is better than none. A checksum is
   compared when the `CATALOG.031` of the exchange set is there. Without it, a cell that was cut off is
   noticed only if the cell states how many records it has; some producers leave that empty.
+* **Age of the charts**: `report.txt` and the console name the oldest and the newest cell with the date of issue
+  and the last update. A warning comes when even the newest one is more than a year older than the
+  chart date: then the whole set is probably out of date. One old cell alone is normal, a cell without changes keeps
+  its date. Some producers write no date or always the same one; GeoJSON has none.
 * **Units**: a cell must have its depths and heights in metres, as every ENC does. One in feet or
   fathoms is refused; with `--ignore-errors` it is left out.
 * **Very small objects**: an object smaller than the finest step of the map tiles that hold it is drawn one
   step long, so it is not lost; the report counts them (`enlarged-to-grid`). Only a depth area that small is
   left out: enlarged, it could cover land.
 * **GeoJSON**: the property `s57` (or `class`) names the S-57 class, the other properties are its
-  attributes; the third coordinate of a point is its depth.
+  attributes; the third coordinate of a point is its depth. For example a rock:
+  `{"s57": "UWTROC", "VALSOU": 1.5}`. A feature without a class is left out, and a file without
+  any class is refused: a track or a park must not become land. `--default-class LNDARE` gives one
+  class to all features that have none.
   A list attribute such as `COLOUR` or `CATLMK` may be `[4, 1]`, `"4,1"` or a single number.
+* **Inland charts** (rivers and canals): their own classes are read, such as the lateral buoys and beacons, landing stages
+  and gauges. The side of the waterway that only inland charts give (`CATLAM` above 4) is named in the report; the plotter
+  draws these marks by their colour and shape.
 * **Classes and attributes** the chart format does not have are left out and named in the report.
 * **Depth areas** need depths between -20 and 12000 m. If a depth area has only one of its two
   limits, the other is set 0.1 m away (a warning in the report says so).
+* **Soundings** need a depth in the same range; one without is left out, not written as 0 m.
+  Soundings deeper than 8191 m are stored in steps of 10 m.
+* **Wrecks, rocks and obstructions** are always kept. A depth that cannot be right (text, or outside
+  that range) is left out: the danger is in the chart without a depth, a warning names it, exit code 2.
+* **Lost depths, dangers and marks** (depth areas, soundings, wrecks, rocks, obstructions, lights,
+  buoys, beacons) head `report.txt` with their position and are named on the console.
 * **Water is never drawn over land**: land is cut out of a depth area that overlaps it. A depth
   area inside another one is cut out of the outer one.
 * **Added if the input has none**: coastlines around land areas and a coverage area. Traffic

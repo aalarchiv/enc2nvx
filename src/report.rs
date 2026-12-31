@@ -3,7 +3,7 @@
 //! skipped by rule), the attributes that are not written with their values, and warnings.
 //! input = written + dropped + skipped, nothing vanishes without a word.
 
-use crate::feature::Value;
+use crate::feature::{Age, Pt, Value};
 
 /// The closed list of reason codes.
 pub const REASONS: &[&str] = &[
@@ -14,6 +14,8 @@ pub const REASONS: &[&str] = &[
     "degenerate-geometry",
     "collapsed-on-grid",
     "invalid-depth",
+    "sounding-without-depth",
+    "no-class",
     "overlap",
     "attribute-not-of-class",
     "attribute-not-written",
@@ -63,6 +65,58 @@ pub struct Row {
     pub attrs_not_written: Vec<(String, &'static str)>,
     /// their values (a later value of the same acronym replaces the earlier)
     pub attrs_not_written_detail: Vec<(String, Value)>,
+    /// depths, dangers and marks ([`is_vital`]): the name, and the middle of the first part
+    pub name: Option<String>,
+    pub place: Option<Pt>,
+}
+
+impl Row {
+    /// The place in degrees (lon, lat), five decimals.
+    pub fn lonlat(&self) -> Option<(f64, f64)> {
+        let (x, y) = self.place?;
+        let (lon, lat) = crate::world::world_to_lonlat(x as f64, y as f64);
+        let lon = match lon {
+            l if l > 180.0 => l - 360.0,
+            l if l < -180.0 => l + 360.0,
+            l => l,
+        };
+        let short = |v: f64| format!("{v:.5}").parse().unwrap_or(v);
+        Some((short(lon), short(lat)))
+    }
+
+    /// `54.33012, 10.15000` (latitude first, as map programs take it), or `position unknown`.
+    pub fn position(&self) -> String {
+        self.lonlat().map_or_else(
+            || "position unknown".into(),
+            |(lon, lat)| format!("{lat:.5}, {lon:.5}"),
+        )
+    }
+}
+
+/// The classes whose loss can put a boat aground: depths, dangers and the marks that warn of them.
+pub fn is_vital(cls: &str) -> bool {
+    matches!(
+        cls,
+        "DEPARE"
+            | "DRGARE"
+            | "SOUNDG"
+            | "WRECKS"
+            | "UWTROC"
+            | "OBSTRN"
+            | "LIGHTS"
+            | "LITFLT"
+            | "LITVES"
+    ) || cls.starts_with("BOY")
+        || cls.starts_with("BCN")
+}
+
+/// The middle of the bounding box of a part.
+pub fn middle(part: &[Pt]) -> Option<Pt> {
+    let mid = |v: &dyn Fn(&Pt) -> i64| {
+        let (a, b) = (part.iter().map(v).min()?, part.iter().map(v).max()?);
+        Some((a + b).div_euclid(2))
+    };
+    Some((mid(&|p| p.0)?, mid(&|p| p.1)?))
 }
 
 /// One warning.
@@ -77,14 +131,21 @@ pub struct Warning {
 pub struct Report {
     /// the input as given (the report's "source")
     pub source: String,
+    /// the input cells and how old they are
+    pub chart_data: Vec<(String, Age)>,
     pub rows: Vec<Row>,
     pub warnings: Vec<Warning>,
 }
 
 /// The warning kind of an input error the user chose to ignore (exit code 2).
 pub const INPUT_ERROR: &str = "input-error";
+/// The warning kind of depths that are not in the chart because their value cannot be right (exit
+/// code 2): of a danger that is there without its depth, of some soundings of a group.
+pub const UNUSABLE_DEPTH: &str = "unusable-depth";
 /// The warning kind of cells left out because their producer withdrew them.
 pub const WITHDRAWN: &str = "cell-withdrawn";
+/// The warning kind of an input in which even the newest cell is old.
+pub const OLD_CHARTS: &str = "old-chart-data";
 
 fn check(reason: &'static str) -> &'static str {
     assert!(REASONS.contains(&reason), "unknown reason code {reason:?}");
@@ -104,6 +165,8 @@ impl Report {
             mapped: None,
             attrs_not_written: Vec::new(),
             attrs_not_written_detail: Vec::new(),
+            name: None,
+            place: None,
         });
         self.rows.len() - 1
     }
@@ -113,6 +176,88 @@ impl Report {
         r.status = Status::Dropped;
         r.reason = Some(check(reason));
         r.detail = detail.to_string();
+    }
+
+    /// For the message that nothing is left: `: all 3 feature(s) were left out (no-class 2, overlap 1)`.
+    pub fn why_nothing(&self) -> String {
+        let mut n: std::collections::BTreeMap<&str, usize> = Default::default();
+        for r in self.rows.iter().filter_map(|r| r.reason) {
+            *n.entry(r).or_default() += 1;
+        }
+        if n.is_empty() {
+            return String::new();
+        }
+        let why: Vec<String> = n.iter().map(|(r, k)| format!("{r} {k}")).collect();
+        let all = self.rows.len();
+        format!(": all {all} feature(s) were left out ({})", why.join(", "))
+    }
+
+    /// `64 cell(s); oldest A, issued 2022-12-16; newest B, issued ...`, for the head of the report.
+    pub fn age_text(&self) -> Option<String> {
+        if self.chart_data.is_empty() {
+            return None;
+        }
+        let dated = || self.chart_data.iter().filter(|(_, a)| a.day().is_some());
+        let n = dated().count();
+        let mut out = format!("{} input cell(s)", self.chart_data.len());
+        if n == 0 {
+            return Some(out + ", date unknown");
+        }
+        let one = |(name, a): &(String, Age)| {
+            let mut t = format!("{name}, issued {}", a.issued.as_deref().unwrap_or("?"));
+            if let (Some(u), Some(d)) = (a.update, &a.updated) {
+                t += &format!(", update {u} of {d}");
+            }
+            t
+        };
+        let oldest = dated().min_by_key(|(name, a)| (a.day(), name));
+        let newest = dated().min_by_key(|(name, a)| (std::cmp::Reverse(a.day()), name));
+        for (what, c) in [("oldest", oldest), ("newest", newest)] {
+            if let Some(c) = c {
+                out += &format!("; {what}: {}", one(c));
+            }
+        }
+        if n < self.chart_data.len() {
+            out += &format!("; {} of unknown date", self.chart_data.len() - n);
+        }
+        Some(out)
+    }
+
+    /// Warns when even the newest cell was issued or updated more than a year before `date`
+    /// (`YYYYMMDDHHMMSS`).  One old cell says little: a cell without changes keeps its date.
+    pub fn check_age(&mut self, date: &str) {
+        let days: Vec<&str> = self
+            .chart_data
+            .iter()
+            .filter_map(|(_, a)| a.day())
+            .collect();
+        let Some(&newest) = days.iter().max() else {
+            return;
+        };
+        let over = crate::clock::year_after(&newest.replace('-', "")).replace('-', "");
+        if over.as_str() >= &date[..8] {
+            return;
+        }
+        let text = if days.len() > 1 && days.iter().all(|d| *d == newest) {
+            format!(
+                "all {} cells with a date are of {newest}: the chart data is out of date, or its producer \
+                 does not keep the dates; look when it was published",
+                days.len()
+            )
+        } else {
+            format!(
+                "the chart data may be out of date: its newest cell is of {newest}, more than a year \
+                 before the chart date; look for a newer edition"
+            )
+        };
+        self.warn(OLD_CHARTS, text);
+    }
+
+    /// The dropped depths, dangers and marks.
+    pub fn lost(&self) -> impl Iterator<Item = &Row> {
+        self.rows
+            .iter()
+            .filter(|r| r.status == Status::Dropped && is_vital(&r.cls))
     }
 
     /// Not a loss: skipped by rule (NEWOBJ placeholders, collection objects).
@@ -295,6 +440,22 @@ impl Report {
         Value::Map(m)
     }
 
+    fn lost_value(r: &Row) -> Value {
+        Value::Map(vec![
+            ("source".to_string(), s(&r.source)),
+            ("index".to_string(), int(r.index)),
+            ("cls".to_string(), s(&r.cls)),
+            ("reason".to_string(), opt(r.reason)),
+            ("name".to_string(), opt(r.name.as_deref())),
+            (
+                "position".to_string(),
+                r.lonlat().map_or(Value::Null, |(lon, lat)| {
+                    Value::List(vec![Value::Float(lon), Value::Float(lat)])
+                }),
+            ),
+        ])
+    }
+
     /// The preserved values of attributes no class has a slot for: acronym -> values (at most
     /// `cap` each), acronyms in the order they first occur.
     fn no_slot_values(&self, cap: usize) -> Value {
@@ -377,6 +538,22 @@ impl Report {
         let mut m = head;
         m.extend([
             ("source".to_string(), s(&self.source)),
+            (
+                "chart_data".to_string(),
+                Value::List(
+                    self.chart_data
+                        .iter()
+                        .map(|(name, a)| {
+                            Value::Map(vec![
+                                ("name".to_string(), s(name)),
+                                ("issued".to_string(), opt(a.issued.as_deref())),
+                                ("update".to_string(), a.update.map_or(Value::Null, int)),
+                                ("updated".to_string(), opt(a.updated.as_deref())),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
             ("totals".to_string(), t.all.value(true)),
             (
                 "by_class".to_string(),
@@ -386,6 +563,10 @@ impl Report {
                         .map(|(c, n)| (c.clone(), n.value(false)))
                         .collect(),
                 ),
+            ),
+            (
+                "lost_depths_and_dangers".to_string(),
+                Value::List(self.lost().map(Self::lost_value).collect()),
             ),
             ("drops".to_string(), rows_with(Status::Dropped)),
             ("skipped".to_string(), rows_with(Status::Skipped)),
@@ -442,7 +623,12 @@ impl Report {
     /// The exit code of a conversion that wrote its output: 0 when nothing was dropped, 2 when
     /// the report names dropped features.  Skipped rows are no loss.
     pub fn exit_code(&self) -> u8 {
-        if self.warnings.iter().any(|w| w.kind == INPUT_ERROR) {
+        let loss = [INPUT_ERROR, UNUSABLE_DEPTH];
+        if self
+            .warnings
+            .iter()
+            .any(|w| loss.contains(&w.kind.as_str()))
+        {
             return 2;
         }
         if self.totals().all.dropped == 0 {
@@ -466,12 +652,34 @@ impl Report {
         let mut l: Vec<String> = vec![
             format!("conversion report -- {tool} {}, {date}", crate::VERSION),
             format!("source: {}", self.source),
-            String::new(),
-            format!(
-                "{:<12} {:>8} {:>8} {:>8} {:>8}",
-                "class", "input", "written", "dropped", "skipped"
-            ),
         ];
+        l.extend(self.age_text().map(|t| format!("chart data: {t}")));
+        l.push(String::new());
+        let lost: Vec<&Row> = self.lost().collect();
+        if !lost.is_empty() {
+            l.push(format!(
+                "NOT IN THE CHART: {} depth(s), danger(s) or mark(s) (input index, class, reason, \
+                 latitude and longitude, name):",
+                lost.len()
+            ));
+            for r in lost {
+                let line = format!(
+                    "  {:<24} #{:<6} {:<12} {:<26} {:<22} {}",
+                    name(&r.source),
+                    r.index,
+                    r.cls,
+                    r.reason.unwrap_or(""),
+                    r.position(),
+                    r.name.as_deref().unwrap_or("")
+                );
+                l.push(line.trim_end().to_string());
+            }
+            l.push(String::new());
+        }
+        l.push(format!(
+            "{:<12} {:>8} {:>8} {:>8} {:>8}",
+            "class", "input", "written", "dropped", "skipped"
+        ));
         let mut classes: Vec<&(String, Count)> = t.by_class.iter().collect();
         classes.sort_by(|a, b| a.0.cmp(&b.0));
         for (c, n) in classes
@@ -679,6 +887,8 @@ mod tests {
         let a = r.row(0, "DEPARE", "dir/in");
         let b = r.row(1, "LNDARE", "dir/in");
         r.drop(a, "invalid-depth", "missing DRVAL1+DRVAL2");
+        r.rows[a].name = Some("Bay".into());
+        r.rows[a].place = Some(crate::world::lonlat_to_world(181.0, 54.0));
         let detail: Vec<(String, Value)> = (0..61)
             .map(|k| (format!("A{k:02}"), Value::Float(1.5)))
             .collect();
@@ -686,8 +896,10 @@ mod tests {
         let t = r.to_text("enc2nvx", "2026-12-21T00:00:00Z");
         let l: Vec<&str> = t.lines().collect();
         assert_eq!(l[1], "source: dir/in.geojson");
-        assert_eq!(l[3], "class           input  written  dropped  skipped");
-        assert_eq!(l[6], "TOTAL               2        1        1        0");
+        assert!(l[3].starts_with("NOT IN THE CHART: 1 "));
+        assert!(l[4].ends_with(" invalid-depth              54.00000, -179.00000   Bay"));
+        assert_eq!(l[6], "class           input  written  dropped  skipped");
+        assert_eq!(l[9], "TOTAL               2        1        1        0");
         assert!(t.contains(
             "\n  in                       #0      DEPARE       invalid-depth              \
              missing DRVAL1+DRVAL2\n"
@@ -699,6 +911,41 @@ mod tests {
         assert!(t.contains("\n  ... (1 more in report.jsn)\n"));
         assert!(t.ends_with("2 = 1 + 1 + 0  -- accounting ok\n"));
         assert_eq!(r.exit_code(), 2);
+    }
+
+    #[test]
+    fn age_of_the_charts() {
+        let mut r = Report::default();
+        assert_eq!(r.age_text(), None);
+        r.chart_data.push(("G".into(), Age::default()));
+        r.check_age("20260101000000");
+        assert_eq!(r.age_text().unwrap(), "1 input cell(s), date unknown");
+        assert!(r.warnings.is_empty());
+        r.chart_data
+            .push(("B".into(), Age::new(b"20200229", 0, b"20200229")));
+        r.chart_data
+            .push(("A".into(), Age::new(b"20190101", 3, b"20250101")));
+        // a year to the day is not old, a day more is
+        r.check_age("20260101000000");
+        assert!(r.warnings.is_empty());
+        r.check_age("20260102000000");
+        assert_eq!(r.warnings[0].kind, OLD_CHARTS);
+        assert_eq!(r.exit_code(), 0);
+        assert_eq!(
+            r.age_text().unwrap(),
+            "3 input cell(s); oldest: B, issued 2020-02-29; newest: A, issued 2019-01-01, \
+             update 3 of 2025-01-01; 1 of unknown date"
+        );
+        // the same old day everywhere
+        r.chart_data[1].1 = r.chart_data[2].1.clone();
+        r.check_age("20270101000000");
+        assert!(r.warnings[1]
+            .detail
+            .starts_with("all 2 cells with a date are of 2025-01-01:"));
+        // no dates
+        for bad in ["", "20250229", "2025-1-1", "        "] {
+            assert_eq!(Age::new(bad.as_bytes(), 0, b"").day(), None, "{bad:?}");
+        }
     }
 
     #[test]

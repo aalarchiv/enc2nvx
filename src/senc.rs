@@ -8,7 +8,7 @@ use std::f64::consts::PI;
 use std::path::Path;
 use std::sync::OnceLock;
 
-use crate::feature::{Cell, Feature, Prim, Record, Source, Value};
+use crate::feature::{Age, Cell, Feature, Prim, Record, Source, Value};
 use crate::s57::{real, stem, world_parts, InputError};
 
 const CLASSES: &str = include_str!("../data/s57_classes.tsv");
@@ -477,6 +477,9 @@ fn read_bytes(data: &[u8], path: &Path) -> Result<Cell, InputError> {
     let mut edges: HashMap<u32, Vec<(f32, f32)>> = HashMap::new();
     let mut raw: Vec<RawFeature> = Vec::new();
     let mut stride: Option<usize> = None;
+    // publish date, update date
+    let mut days = [Vec::new(), Vec::new()];
+    let mut update = 0usize;
     let mut seen = HashSet::new();
     let mut o = 0usize;
     while o < data.len() {
@@ -511,10 +514,15 @@ fn read_bytes(data: &[u8], path: &Path) -> Result<Cell, InputError> {
                 version = Some(v);
             }
             2 => name = Some(zstring(p, o, t)?),
-            3 | 5 | 8 | 9 => {
+            3 | 5 => days[usize::from(t == 5)] = zstring(p, o, t)?.into_bytes(),
+            8 | 9 => {
                 zstring(p, o, t)?;
             }
-            4 | 6 => rd.exact(2)?,
+            4 => rd.exact(2)?,
+            6 => {
+                rd.exact(2)?;
+                update = rd.u16(0)?.into();
+            }
             7 => {
                 rd.exact(4)?;
                 cscl = Some(rd.u32(0)?);
@@ -909,6 +917,8 @@ fn read_bytes(data: &[u8], path: &Path) -> Result<Cell, InputError> {
         source: Source::S57,
         records: Vec::new(),
         layer_names: Vec::new(),
+        // not the day the SENC was made (record 8): that says nothing about the chart
+        age: Age::new(&days[0], update, &days[1]),
     };
     for (layer, recs) in layers {
         let cls = layer.to_uppercase();
@@ -981,6 +991,20 @@ mod tests {
                 Value::List(vec![Value::Str("1".into()), Value::Str("3".into())])
             )]
         );
+    }
+
+    #[test]
+    fn age() {
+        let mut d = header();
+        d.extend(rec(3, b"20240105\0"));
+        d.extend(rec(5, b"20250607\0"));
+        d.extend(rec(6, &4u16.to_le_bytes()));
+        d.extend(rec(8, b"20261213\0"));
+        let c = read_bytes(&d, Path::new("X.S57")).expect("reads");
+        assert_eq!(c.age, Age::new(b"20240105", 4, b"20250607"));
+        assert_eq!(c.age.day(), Some("2025-06-07"));
+        let c = read_bytes(&header(), Path::new("X.S57")).expect("reads");
+        assert_eq!(c.age.day(), None);
     }
 
     #[test]

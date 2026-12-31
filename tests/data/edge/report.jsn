@@ -1,5 +1,13 @@
 {
  "source": "tests/data/edge.geojson",
+ "chart_data": [
+  {
+   "name": "edge",
+   "issued": null,
+   "update": null,
+   "updated": null
+  }
+ ],
  "totals": {
   "input": 11,
   "written": 6,
@@ -15,14 +23,20 @@
    "skipped": 0
   },
   "COALNE": {
-   "input": 4,
+   "input": 3,
    "written": 1,
-   "dropped": 3,
+   "dropped": 2,
    "skipped": 0
   },
   "LNDARE": {
    "input": 2,
    "written": 1,
+   "dropped": 1,
+   "skipped": 0
+  },
+  "?": {
+   "input": 1,
+   "written": 0,
    "dropped": 1,
    "skipped": 0
   },
@@ -45,6 +59,7 @@
    "skipped": 0
   }
  },
+ "lost_depths_and_dangers": [],
  "drops": [
   {
    "source": "edge",
@@ -69,10 +84,10 @@
   {
    "source": "edge",
    "index": 5,
-   "cls": "COALNE",
+   "cls": "?",
    "status": "dropped",
-   "reason": "geometry-type",
-   "detail": "geometry type 'GeometryCollection', no coordinates",
+   "reason": "no-class",
+   "detail": "no property s57 (or class) with the S-57 class",
    "attrs_not_written": [],
    "attrs_not_written_detail": {}
   },

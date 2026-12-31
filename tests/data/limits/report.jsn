@@ -1,5 +1,13 @@
 {
  "source": "tests/data/limits.geojson",
+ "chart_data": [
+  {
+   "name": "limits",
+   "issued": null,
+   "update": null,
+   "updated": null
+  }
+ ],
  "totals": {
   "input": 17,
   "written": 17,
@@ -69,6 +77,7 @@
    "skipped": 0
   }
  },
+ "lost_depths_and_dangers": [],
  "drops": [],
  "skipped": [],
  "class_mappings": [],

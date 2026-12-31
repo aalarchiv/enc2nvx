@@ -154,6 +154,8 @@ pub struct Options {
     pub on_top: bool,
     /// go on with bad update files and unreadable cells
     pub ignore_errors: bool,
+    /// the class of the GeoJSON features that name none
+    pub default_class: Option<String>,
 }
 
 impl Default for Options {
@@ -166,6 +168,7 @@ impl Default for Options {
             promote_marks: false,
             on_top: false,
             ignore_errors: false,
+            default_class: None,
         }
     }
 }
@@ -1634,7 +1637,7 @@ pub fn plan_input(
     o: &Options,
     nested: bool,
 ) -> Result<(CardLayout, Report), PrepareError> {
-    let (cells, overlays, mut rep) = read_charts(paths, nested, o.ignore_errors)?;
+    let (cells, overlays, mut rep) = read_charts(paths, nested, o)?;
     let names: Vec<String> = cells.iter().map(|c| c.name.clone()).collect();
     let lay = card_layout(layout_cells(&cells), &overlays, o, None, &mut rep)?;
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -1646,14 +1649,15 @@ pub fn plan_input(
 fn read_charts(
     paths: &[std::path::PathBuf],
     nested: bool,
-    ignore_errors: bool,
+    o: &Options,
 ) -> Result<(Vec<PCell>, HashSet<String>, Report), PrepareError> {
-    let input = crate::s57::read_input(paths, ignore_errors).map_err(|e| err(e.to_string()))?;
+    let input = crate::s57::read_input(paths, o.ignore_errors, o.default_class.as_deref())
+        .map_err(|e| err(e.to_string()))?;
     let (cells, mut rep) = crate::prepare::read_stage(&input, &shown(paths))?;
     let mut cells = crate::areas::prep_stage(cells, &mut rep, nested)?;
     cells.retain(|c| !c.features.is_empty());
     if cells.is_empty() {
-        return Err(err("nothing to convert"));
+        return Err(err(format!("nothing to convert{}", rep.why_nothing())));
     }
     Ok((cells, input.overlays(), rep))
 }
@@ -1668,9 +1672,10 @@ pub fn plan_sonar(
     nested: bool,
     reserved: &HashSet<String>,
 ) -> Result<(CardLayout, Report), PrepareError> {
-    let (cells, overlays, mut rep) = read_charts(paths, nested, o.ignore_errors)?;
+    let (cells, overlays, mut rep) = read_charts(paths, nested, o)?;
     rep.source = format!("{}; sonar data: {}", shown(paths), shown(sonar));
-    let input = crate::s57::read_input(sonar, o.ignore_errors).map_err(|e| err(e.to_string()))?;
+    let input = crate::s57::read_input(sonar, o.ignore_errors, o.default_class.as_deref())
+        .map_err(|e| err(e.to_string()))?;
     let (scells, srep) = crate::prepare::read_stage(&input, &shown(sonar))?;
     let scells = crate::sonar::select(scells, srep, &mut rep);
     let mut scells = crate::areas::prep_stage(scells, &mut rep, nested)?;

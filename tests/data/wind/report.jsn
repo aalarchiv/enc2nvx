@@ -1,5 +1,13 @@
 {
  "source": "tests/data/wind.geojson",
+ "chart_data": [
+  {
+   "name": "wind",
+   "issued": null,
+   "update": null,
+   "updated": null
+  }
+ ],
  "totals": {
   "input": 23,
   "written": 23,
@@ -45,6 +53,7 @@
    "skipped": 0
   }
  },
+ "lost_depths_and_dangers": [],
  "drops": [],
  "skipped": [],
  "class_mappings": [],

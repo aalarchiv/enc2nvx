@@ -1,5 +1,13 @@
 {
  "source": "tests/data/small.geojson",
+ "chart_data": [
+  {
+   "name": "small",
+   "issued": null,
+   "update": null,
+   "updated": null
+  }
+ ],
  "totals": {
   "input": 20,
   "written": 19,
@@ -69,6 +77,19 @@
    "skipped": 0
   }
  },
+ "lost_depths_and_dangers": [
+  {
+   "source": "small",
+   "index": 4,
+   "cls": "DEPARE",
+   "reason": "collapsed-on-grid",
+   "name": null,
+   "position": [
+    10.9999,
+    54.3849
+   ]
+  }
+ ],
  "drops": [
   {
    "source": "small",

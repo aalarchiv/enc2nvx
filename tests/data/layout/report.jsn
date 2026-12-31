@@ -1,5 +1,13 @@
 {
  "source": "tests/data/layout.geojson",
+ "chart_data": [
+  {
+   "name": "layout",
+   "issued": null,
+   "update": null,
+   "updated": null
+  }
+ ],
  "totals": {
   "input": 7,
   "written": 7,
@@ -39,6 +47,7 @@
    "skipped": 0
   }
  },
+ "lost_depths_and_dangers": [],
  "drops": [],
  "skipped": [],
  "class_mappings": [],

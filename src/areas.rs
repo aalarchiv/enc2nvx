@@ -216,7 +216,12 @@ fn poly<'g>(g: &'g Geos, parts: &[Vec<Pt>]) -> Option<Geom<'g>> {
     if shell.is_empty() {
         return None;
     }
-    let rings: Option<Vec<_>> = parts.iter().map(|p| ring(p)).collect();
+    // a hole of one or two points has no area
+    let holes = parts[1..].iter().filter(|p| p.len() >= 3);
+    let rings: Option<Vec<_>> = std::iter::once(shell)
+        .chain(holes)
+        .map(|p| ring(p))
+        .collect();
     let mut p = g.polygon(&rings?).ok()?;
     if p.is_empty().ok()? {
         return None;
@@ -227,7 +232,7 @@ fn poly<'g>(g: &'g Geos, parts: &[Vec<Pt>]) -> Option<Geom<'g>> {
             let members = p.members().ok()?;
             let polys: Vec<&Geom> = members
                 .iter()
-                .filter(|m| m.type_id() == geos::POLYGON)
+                .filter(|m| matches!(m.type_id(), geos::POLYGON | geos::MULTIPOLYGON))
                 .collect();
             p = g.union_all(&polys).ok()?;
         }
@@ -237,6 +242,15 @@ fn poly<'g>(g: &'g Geos, parts: &[Vec<Pt>]) -> Option<Geom<'g>> {
         return None;
     }
     Some(p)
+}
+
+/// The outline encloses no area at all: twice the signed area of the shell is zero.
+fn no_extent(parts: &[Vec<Pt>]) -> bool {
+    let shell = parts.first().map_or(&[][..], |p| p);
+    let next = shell.iter().cycle().skip(1);
+    let cross =
+        |((ax, ay), (bx, by)): (&Pt, &Pt)| *ax as i128 * *by as i128 - *bx as i128 * *ay as i128;
+    shell.iter().zip(next).map(cross).sum::<i128>() == 0
 }
 
 /// Python's round() then int(): half to even.
@@ -261,7 +275,7 @@ fn list_repr(v: &[usize]) -> String {
 enum Cut {
     /// no real overlap: left as stored
     Untouched,
-    Dropped(String),
+    Dropped(&'static str, String),
     /// the remainder: one polygon (rings), or several pieces
     Pieces(Vec<Vec<Vec<Pt>>>, String),
 }
@@ -283,6 +297,12 @@ fn cut_land<'g>(
 ) -> Result<Cut, PrepareError> {
     let f = &features[w];
     let wp = poly(g, &f.parts);
+    if wp.is_none() && no_extent(&f.parts) {
+        return Ok(Cut::Dropped(
+            "degenerate-geometry",
+            "the outline encloses no area".into(),
+        ));
+    }
     if !cache.unions.contains_key(lands) {
         for &l in lands {
             cache
@@ -294,7 +314,14 @@ fn cut_land<'g>(
             .iter()
             .filter_map(|l| cache.polys[l].as_ref())
             .collect();
-        let u = if refs.is_empty() {
+        // land whose outline encloses no area covers no water; other land that cannot be read
+        // could be under the water
+        let unread = |l: &&usize| cache.polys[*l].is_none() && !no_extent(&features[**l].parts);
+        let u = if let Some(l) = lands.iter().find(unread) {
+            Err(format!(
+                "land feature {l} is not representable as a polygon"
+            ))
+        } else if refs.is_empty() {
             Ok(None)
         } else {
             g.union_all(&refs)
@@ -306,8 +333,11 @@ fn cut_land<'g>(
     let land = &cache.unions[lands];
     let tested = (|| -> Result<Option<(f64, Geom)>, String> {
         let land = land.as_ref().map_err(Clone::clone)?;
-        let (Some(wp), Some(land)) = (wp.as_ref(), land) else {
-            return Err("ValueError: geometry not representable as a polygon".into());
+        let Some(wp) = wp.as_ref() else {
+            return Err("geometry not representable as a polygon".into());
+        };
+        let Some(land) = land else {
+            return Ok(None);
         };
         let geos_err = |e: GeosError| format!("GEOSException: {e}");
         let inter = wp.intersection(land).map_err(geos_err)?;
@@ -321,11 +351,14 @@ fn cut_land<'g>(
         Ok(None) => return Ok(Cut::Untouched),
         Ok(Some(t)) => t,
         Err(e) => {
-            return Ok(Cut::Dropped(format!(
-                "overlaps land feature(s) {} but the geometry cannot be tested ({e}); \
+            return Ok(Cut::Dropped(
+                "overlap",
+                format!(
+                    "overlaps land feature(s) {} but the geometry cannot be tested ({e}); \
                  dropped -- never water over land",
-                list_repr(lands)
-            )))
+                    list_repr(lands)
+                ),
+            ))
         }
     };
     let detail = format!(
@@ -334,9 +367,10 @@ fn cut_land<'g>(
         list_repr(lands)
     );
     if diff.is_empty()? {
-        return Ok(Cut::Dropped(format!(
-            "{detail}; fully covered by land, dropped -- never water over land"
-        )));
+        return Ok(Cut::Dropped(
+            "overlap",
+            format!("{detail}; fully covered by land, dropped -- never water over land"),
+        ));
     }
     let t = diff.type_id();
     if t == geos::POLYGON {
@@ -354,11 +388,14 @@ fn cut_land<'g>(
         }
     }
     if pieces.is_empty() {
-        return Ok(Cut::Dropped(format!(
-            "{detail}; the remainder is {} without a polygon piece -- dropped \
+        return Ok(Cut::Dropped(
+            "overlap",
+            format!(
+                "{detail}; the remainder is {} without a polygon piece -- dropped \
              (never water over land)",
-            geos::type_name(t)
-        )));
+                geos::type_name(t)
+            ),
+        ));
     }
     let n = pieces.len();
     Ok(Cut::Pieces(
@@ -464,8 +501,8 @@ pub fn resolve_overlaps(
         let w = *w;
         match cut.expect("every water cut")? {
             Cut::Untouched => {}
-            Cut::Dropped(detail) => {
-                rep.drop(features[w].row, "overlap", &detail);
+            Cut::Dropped(reason, detail) => {
+                rep.drop(features[w].row, reason, &detail);
                 drop[w] = true;
             }
             Cut::Pieces(mut pieces, warn) => {
@@ -832,6 +869,50 @@ mod tests {
         assert_eq!(
             ring(&[(0, 0), (1, 0), (1, 1), (0, 0)]).map(|r| r.len()),
             Some(4)
+        );
+    }
+
+    #[test]
+    fn a_repaired_area_stays_and_never_covers_land() {
+        // crosses itself at (100, 60) and has a spike: the repair is a collection of a
+        // multipolygon and a line; land lies in its right half
+        let shell = [
+            (0, 0),
+            (200, 120),
+            (200, 0),
+            (0, 120),
+            (0, 200),
+            (0, 120),
+            (0, 0),
+        ];
+        let mut water = feat("DEPARE", vec![]);
+        water.parts = vec![shell.to_vec(), vec![(10, 60), (11, 60)]];
+        let mut land = feat("LNDARE", vec![]);
+        land.parts = vec![vec![(150, 40), (190, 40), (190, 80), (150, 80), (150, 40)]];
+        let g = Geos::new();
+        let whole = poly(&g, &water.parts).unwrap().area().unwrap();
+        assert_eq!(whole, 12000.0);
+        let mut log = Log::default();
+        let out = resolve_overlaps(vec![water, land.clone()], &mut log, true).unwrap();
+        let l = poly(&g, &land.parts).unwrap();
+        let mut sum = 0.0;
+        for f in out.iter().filter(|f| f.cls == "DEPARE") {
+            let p = poly(&g, &f.parts).unwrap();
+            assert_eq!(p.intersection(&l).unwrap().area().unwrap(), 0.0);
+            sum += p.area().unwrap();
+        }
+        let common = 1600.0;
+        assert!((whole - common - sum).abs() < 30.0, "{sum} of {whole}");
+        // an outline without any area is dropped, not taken for water over land
+        let mut line = feat("DEPARE", vec![]);
+        line.parts = vec![vec![(140, 30), (195, 90), (140, 30)]];
+        let (mut rep, mut log) = (Report::default(), Log::default());
+        rep.row(0, "DEPARE", "c");
+        let out = resolve_overlaps(vec![line, land], &mut log, true).unwrap();
+        log.apply(&mut rep);
+        assert_eq!(
+            (out.len(), rep.rows[0].reason),
+            (1, Some("degenerate-geometry"))
         );
     }
 

@@ -6,10 +6,11 @@
 //! storage-letter encoder, and soundings become one feature per point with the depth (the
 //! geometry Z) as VALSOU.
 
+use crate::areas::{DEPTH_MAX, DEPTH_MIN};
 use crate::attrs::{num, signal_group_text, value_fits, EncodeError};
 use crate::feature::{Cell, Feature, Input, Prim, Pt, Record, Source, Value};
-use crate::pyfmt::{py_float, py_int, py_str, str_repr};
-use crate::report::{set, Report};
+use crate::pyfmt::{py_float, py_int, py_repr, py_str, str_repr};
+use crate::report::{is_vital, middle, set, Report, Row, UNUSABLE_DEPTH};
 use crate::tables;
 use crate::text::{readable_texts, Texts};
 
@@ -586,14 +587,149 @@ lines; the road category sets the colour"
     }
 }
 
-/// Emit the features of one input feature (points: one per point, soundings with VALSOU).
+/// The dangers whose depth a chart shows.
+const DANGERS: &[&str] = &["WRECKS", "UWTROC", "OBSTRN"];
+
+/// Can the number be a depth in metres (NaN cannot)?
+fn plausible(d: f64) -> bool {
+    (DEPTH_MIN..=DEPTH_MAX).contains(&d)
+}
+
+/// A danger with a depth that cannot be right: the danger stays, the depth is taken out of its
+/// attributes, the report keeps it.  Returns the value; None also when the source gives no depth.
+fn danger_depth(
+    cls: &str,
+    attrs: &mut Vec<(String, Value)>,
+    nw: &mut Vec<(String, &'static str)>,
+    det: &mut Vec<(String, Value)>,
+) -> Option<Value> {
+    if !DANGERS.contains(&cls) {
+        return None;
+    }
+    if let Some(at) = attrs.iter().position(|(k, _)| k == "VALSOU") {
+        let ok = match attrs[at].1 {
+            Value::Null => true,
+            Value::Int(i) => plausible(i as f64),
+            Value::Float(f) => plausible(f),
+            _ => false,
+        };
+        if ok {
+            return None;
+        }
+        let (k, v) = attrs.remove(at);
+        nw.push((k.clone(), "attribute-value-out-of-range"));
+        set(det, &k, v.clone());
+        return Some(v);
+    }
+    match det.iter().find(|(k, _)| k == "VALSOU") {
+        None | Some((_, Value::Null)) => None,
+        Some((_, Value::Str(s))) if s.trim().is_empty() => None,
+        Some((_, v)) => Some(v.clone()),
+    }
+}
+
+/// The highest CATLAM of S-57.  Inland ENCs go on after it (side of the waterway, of the fairway, near a bank ...).
+const CATLAM_MAX: i128 = 4;
+
+/// A CATLAM only inland charts have is no value of the chart format: it stays in the report.  The
+/// symbol of the mark does not depend on it, but on colour and shape (measured).
+fn inland_side(
+    attrs: &mut Vec<(String, Value)>,
+    nw: &mut Vec<(String, &'static str)>,
+    det: &mut Vec<(String, Value)>,
+) {
+    let inland =
+        |(k, v): &(String, Value)| k == "CATLAM" && matches!(v, Value::Int(i) if *i > CATLAM_MAX);
+    if let Some(at) = attrs.iter().position(inland) {
+        let (k, v) = attrs.remove(at);
+        nw.push((k.clone(), "attribute-value-out-of-range"));
+        set(det, &k, v);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn inland_side_goes_into_the_report() {
+    for (v, stays) in [(1, true), (4, true), (5, false), (23, false)] {
+        let mut attrs = vec![
+            ("CATLAM".to_string(), Value::Int(v)),
+            ("BOYSHP".to_string(), Value::Int(2)),
+        ];
+        let (mut nw, mut det) = (Vec::new(), Vec::new());
+        inland_side(&mut attrs, &mut nw, &mut det);
+        assert_eq!(attrs.len(), if stays { 2 } else { 1 }, "{v}");
+        assert_eq!(det.is_empty(), stays, "{v}");
+    }
+}
+
+fn warn_danger(rep: &mut Report, row: usize, file: &str, v: &Value) {
+    let r = &rep.rows[row];
+    let text = format!(
+        "{} #{} of {file} at {}: its depth {} cannot be right (VALSOU, metres, \
+         {DEPTH_MIN:.0}..{DEPTH_MAX:.0}); it is in the chart without a depth",
+        r.cls,
+        r.index,
+        r.position(),
+        py_repr(v)
+    );
+    rep.warn(UNUSABLE_DEPTH, text);
+}
+
+/// Name and place of a depth, a danger or a mark, for the report of its loss.
+fn note_vital(r: &mut Row, f: &Feature, attrs: &[(String, Value)]) {
+    if !is_vital(&r.cls) {
+        return;
+    }
+    r.place = f.parts.first().and_then(|p| middle(p));
+    r.name = attrs.iter().find_map(|(k, v)| match v {
+        Value::Str(s) if k == "OBJNAM" && !s.trim().is_empty() => Some(s.trim().to_string()),
+        _ => None,
+    });
+}
+
+/// The soundings of one input feature that are left out.
+#[derive(Default)]
+struct Lost {
+    of: usize,
+    /// without a depth
+    missing: usize,
+    /// with a depth that cannot be right
+    bad: usize,
+}
+
+impl Lost {
+    fn report(&self, rep: &mut Report, row: usize, file: &str) {
+        let n = self.missing + self.bad;
+        if n == 0 {
+            return;
+        }
+        let what = format!(
+            "{n} of {} sounding(s) left out: {} without a depth, {} with a depth outside \
+             {DEPTH_MIN:.0}..{DEPTH_MAX:.0} m",
+            self.of, self.missing, self.bad
+        );
+        if n < self.of {
+            let r = &rep.rows[row];
+            let text = format!("SOUNDG #{} of {file} at {}: {what}", r.index, r.position());
+            rep.warn(UNUSABLE_DEPTH, text);
+        } else if self.bad > 0 {
+            rep.drop(row, "invalid-depth", &what);
+        } else {
+            rep.drop(row, "sounding-without-depth", &what);
+        }
+    }
+}
+
+/// Emit the features of one input feature (points: one per point, soundings with VALSOU; a
+/// sounding without a usable depth is left out).
 fn emit(
     f: &Feature,
     attrs: &[(String, Value)],
     row: usize,
     geojson: bool,
     out: &mut Vec<PFeature>,
-) -> Result<(), PrepareError> {
+) -> Result<Lost, PrepareError> {
+    let mut lost = Lost::default();
     if f.prim != Prim::Point {
         out.push(PFeature {
             cls: f.cls.clone(),
@@ -602,16 +738,31 @@ fn emit(
             attrs: attrs.to_vec(),
             row,
         });
-        return Ok(());
+        return Ok(lost);
     }
-    let has_valsou = attrs.iter().any(|(k, _)| k == "VALSOU");
+    let own = attrs.iter().find(|(k, _)| k == "VALSOU").map(|(_, v)| v);
     for (k, part) in f.parts.iter().enumerate() {
         let mut a = attrs.to_vec();
-        if f.cls == "SOUNDG" && !(geojson && has_valsou) {
-            if let Some(z) = f.z.as_ref().and_then(|zs| zs.get(k)) {
-                if *z != Value::Null {
-                    set(&mut a, "VALSOU", Value::Float(depth(z)?));
-                }
+        if f.cls == "SOUNDG" {
+            lost.of += 1;
+            let z = f.z.as_ref().and_then(|zs| zs.get(k));
+            let z = match (own, z) {
+                (Some(v), _) if geojson => v,
+                (_, Some(z)) if *z != Value::Null => z,
+                (Some(v), _) => v,
+                (None, _) => &Value::Null,
+            };
+            if *z == Value::Null {
+                lost.missing += 1;
+                continue;
+            }
+            let d = depth(z)?;
+            if !plausible(d) {
+                lost.bad += 1;
+                continue;
+            }
+            if !(geojson && own.is_some()) {
+                set(&mut a, "VALSOU", Value::Float(d));
             }
         }
         out.push(PFeature {
@@ -622,7 +773,7 @@ fn emit(
             row,
         });
     }
-    Ok(())
+    Ok(lost)
 }
 
 fn record_cls(rec: &Record) -> &str {
@@ -701,10 +852,16 @@ fn s57_cell(cell: &Cell, rep: &mut Report) -> Result<PCell, PrepareError> {
             Record::Feature(f) => f,
         };
         let (mut attrs, mut nw, mut det) = s57_attrs(class.byte, &f.attrs)?;
+        let bad_depth = danger_depth(cls, &mut attrs, &mut nw, &mut det);
+        inland_side(&mut attrs, &mut nw, &mut det);
         noslot.add(&nw);
         let inform = t.acronyms(class.byte).iter().any(|a| a == "INFORM");
         crate::labels::keep_in_text(&mut attrs, &det, inform);
         readable_texts(&mut attrs, &det, &mut texts);
+        note_vital(&mut rep.rows[row], f, &attrs);
+        if let Some(v) = bad_depth {
+            warn_danger(rep, row, &cell.file, &v);
+        }
         match sea_area_name(f, &mut attrs, &mut nw, &mut det) {
             SeaArea::Keep => {}
             SeaArea::Name => sea += 1,
@@ -716,15 +873,17 @@ fn s57_cell(cell: &Cell, rep: &mut Report) -> Result<PCell, PrepareError> {
         reporting += usize::from(reporting_point_attrs(f, &mut attrs));
         distance += usize::from(distance_mark_attrs(f, &mut attrs));
         let feats = &mut out.features;
+        let mut lost = Lost::default();
         if emit_route_point(f, &attrs, &cell.name, row, &mut nw, &mut det, feats) {
             route += 1;
         } else if emit_road(f, &attrs, row, feats) {
             road += 1;
         } else {
-            emit(f, &attrs, row, false, feats)?;
+            lost = emit(f, &attrs, row, false, feats)?;
             emit_distance(f, &attrs, row, feats);
         }
         rep.written(row, nw, det);
+        lost.report(rep, row, &cell.file);
     }
     crate::aids::join_aids(&mut out.features, &cell.name);
     for (acr, n) in noslot.most_common() {
@@ -790,10 +949,16 @@ fn geojson_cell(cell: &Cell, rep: &mut Report) -> Result<PCell, PrepareError> {
             Record::Feature(f) => f,
         };
         let (mut attrs, mut nw, mut det) = geojson_attrs(class.byte, cls, &f.attrs)?;
+        let bad_depth = danger_depth(cls, &mut attrs, &mut nw, &mut det);
+        inland_side(&mut attrs, &mut nw, &mut det);
         noslot.add(&nw);
         let inform = t.acronyms(class.byte).iter().any(|a| a == "INFORM");
         crate::labels::keep_in_text(&mut attrs, &det, inform);
         readable_texts(&mut attrs, &det, &mut texts);
+        note_vital(&mut rep.rows[row], f, &attrs);
+        if let Some(v) = bad_depth {
+            warn_danger(rep, row, &cell.file, &v);
+        }
         match sea_area_name(f, &mut attrs, &mut nw, &mut det) {
             SeaArea::Keep => {}
             SeaArea::Name => sea += 1,
@@ -805,15 +970,17 @@ fn geojson_cell(cell: &Cell, rep: &mut Report) -> Result<PCell, PrepareError> {
         reporting += usize::from(reporting_point_attrs(f, &mut attrs));
         distance += usize::from(distance_mark_attrs(f, &mut attrs));
         let feats = &mut out.features;
+        let mut lost = Lost::default();
         if emit_route_point(f, &attrs, &cell.name, row, &mut nw, &mut det, feats) {
             route += 1;
         } else if emit_road(f, &attrs, row, feats) {
             road += 1;
         } else {
-            emit(f, &attrs, row, true, feats)?;
+            lost = emit(f, &attrs, row, true, feats)?;
             emit_distance(f, &attrs, row, feats);
         }
         rep.written(row, nw, det);
+        lost.report(rep, row, &cell.file);
     }
     crate::aids::join_aids(&mut out.features, &cell.name);
     for (acr, n) in noslot.most_common() {
@@ -835,6 +1002,11 @@ fn geojson_cell(cell: &Cell, rep: &mut Report) -> Result<PCell, PrepareError> {
 pub fn read_stage(input: &Input, input_path: &str) -> Result<(Vec<PCell>, Report), PrepareError> {
     let mut rep = Report {
         source: input_path.to_string(),
+        chart_data: input
+            .cells
+            .iter()
+            .map(|c| (c.name.clone(), c.age.clone()))
+            .collect(),
         ..Report::default()
     };
     let (first, rest) = input.notes.split_at(input.notes_first);

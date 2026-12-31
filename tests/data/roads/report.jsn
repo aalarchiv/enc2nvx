@@ -1,5 +1,13 @@
 {
  "source": "tests/data/roads.geojson",
+ "chart_data": [
+  {
+   "name": "roads",
+   "issued": null,
+   "update": null,
+   "updated": null
+  }
+ ],
  "totals": {
   "input": 10,
   "written": 10,
@@ -27,6 +35,7 @@
    "skipped": 0
   }
  },
+ "lost_depths_and_dangers": [],
  "drops": [],
  "skipped": [],
  "class_mappings": [
