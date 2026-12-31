@@ -14,6 +14,7 @@ use crate::dateline::{self, wrap};
 use crate::feature::{Prim, Value};
 use crate::layout::{bbox, Block, CardLayout, LFeature, Layer, Part};
 use crate::limits::{self, Key, Limits, Piece, G};
+use crate::world::world_to_lonlat;
 use crate::{seal, tables};
 
 /// Grid points per geometry record (u16 counts).
@@ -51,6 +52,8 @@ const FORMAT_SONAR: u16 = 0x0920;
 const HEADER_MASK: u32 = 0;
 /// The default data producer (string id 12).
 pub const DEFAULT_PRODUCER: &str = "enc2nvx";
+/// The chart type name (string id 9).
+const TYPE_NAME: &str = "Converted chart";
 
 /// Why a file could not be written.
 #[derive(Debug, Clone, PartialEq)]
@@ -75,6 +78,8 @@ pub struct WriteOptions {
     pub date: String,
     /// string id 12
     pub producer: String,
+    /// string id 11 (default: the corners of the coverage)
+    pub title: Option<String>,
     /// chart key K for the seal (default [`seal::KEY`])
     pub seal_key: Vec<u8>,
     /// mix constant C for the seal (default [`seal::MIX`])
@@ -86,6 +91,7 @@ impl Default for WriteOptions {
         WriteOptions {
             date: String::new(),
             producer: DEFAULT_PRODUCER.to_string(),
+            title: None,
             seal_key: seal::KEY.to_vec(),
             seal_mix: seal::MIX,
         }
@@ -1069,9 +1075,45 @@ pub fn site_table(x: i32, y: i32, guard: bool) -> Vec<u8> {
 // ---------------------------------------------------------------------------------------------
 // the file
 
+/// The default title (string id 11): the corners of the data, south west - north east.
+fn coverage_text(e: (i64, i64, i64, i64)) -> String {
+    let deg = |v: f64, pos: char, neg: char| {
+        let t = format!("{:.2}", v.abs());
+        let side = if v < 0.0 && t != "0.00" { neg } else { pos };
+        format!("{t}{side}")
+    };
+    let (w, s) = world_to_lonlat(e.0 as f64, e.1 as f64);
+    let (o, n) = world_to_lonlat(e.2 as f64, e.3 as f64);
+    format!(
+        "{} {} - {} {}",
+        deg(s, 'N', 'S'),
+        deg(w, 'E', 'W'),
+        deg(n, 'N', 'S'),
+        deg(o, 'E', 'W')
+    )
+}
+
+/// The product id of a chart file, from its name and date.
+fn product_id(name: &str, date: &str) -> u32 {
+    let mut b = latin1(name);
+    b.push(0);
+    b.extend(date.as_bytes());
+    0xE000_0000 | (seal::crc32(&b) >> 4)
+}
+
+/// The production time stamp of the header: HH MM DD MM YY of `date` (`YYYYMMDDHHMMSS..`, digits) as
+/// one decimal number.
+fn time_stamp(date: &str) -> Result<u32, WriteError> {
+    let d = date;
+    let text = [&d[8..10], &d[10..12], &d[6..8], &d[4..6], &d[2..4]].concat();
+    text.parse()
+        .or_else(|_| err(format!("no time stamp from the date {date:?}")))
+}
+
 /// The header record's value with the fields the seal does not set.
 fn header(
     o: &WriteOptions,
+    name: &str,
     extent: (i64, i64, i64, i64),
     sonar: bool,
 ) -> Result<Vec<u8>, WriteError> {
@@ -1083,11 +1125,20 @@ fn header(
     if d.len() != 16 || !d.bytes().all(|c| c.is_ascii_digit()) {
         return err(format!("date must be YYYYMMDDHHMMSS, got {:?}", o.date));
     }
+    // string ids of the chart information (type, name, title, producer, address), edition 1
+    h[0x05..0x07].copy_from_slice(&9u16.to_le_bytes());
+    h[0x07..0x0b].copy_from_slice(&product_id(name, &o.date).to_le_bytes());
+    for (k, v) in [10u16, 11, 1, 1, 12, 13, 0x8001].iter().enumerate() {
+        h[0x0b + 2 * k..0x0d + 2 * k].copy_from_slice(&v.to_le_bytes());
+    }
     h[0x19..0x29].copy_from_slice(d.as_bytes());
     for (k, c) in [extent.0, extent.1, extent.2, extent.3].iter().enumerate() {
         let v = i32::try_from(*c).or_else(|_| err("extent outside i32"))?;
         h[0x29 + 4 * k..0x2d + 4 * k].copy_from_slice(&v.to_le_bytes());
     }
+    // production time and expiry (all ones = none), both under the header mask
+    h[0x80..0x84].copy_from_slice(&(time_stamp(&d)? ^ HEADER_MASK).to_le_bytes());
+    h[0x84..0x88].copy_from_slice(&(u32::MAX ^ HEADER_MASK).to_le_bytes());
     Ok(h)
 }
 
@@ -1131,11 +1182,16 @@ pub fn build_unsealed(
     if n == 0 {
         return err("a file without blocks");
     }
+    let extent = int_extent(lay.extent)?;
+    let title = match &o.title {
+        Some(t) => t.clone(),
+        None => coverage_text(dateline::stored_extent(extent)),
+    };
     // ---- strings: ids 9..18 the chart information, then the labels in chunks of 10
     let info: [(i64, &str); 10] = [
-        (9, "Converted chart"),
+        (9, TYPE_NAME),
         (10, name),
-        (11, ""),
+        (11, &title),
         (12, &o.producer),
         (13, ""),
         (14, ""),
@@ -1213,7 +1269,6 @@ pub fn build_unsealed(
     fits(bp_off)?;
 
     // ---- the image
-    let extent = int_extent(lay.extent)?;
     let guard = lay.blocks.iter().any(|b| dateline::wraps(b.plan.bbox));
     let centre = (
         (extent.0 + extent.2).div_euclid(2),
@@ -1222,7 +1277,7 @@ pub fn build_unsealed(
     let mut img = Vec::with_capacity(bp_off + 316);
     msg(
         0x8050,
-        &header(o, dateline::stored_extent(extent), lay.sonar)?,
+        &header(o, name, dateline::stored_extent(extent), lay.sonar)?,
         &mut img,
     );
     let offs11: Vec<u8> = (0..n)
@@ -1536,6 +1591,24 @@ fn check_refs(v: &[u8], s: usize, area: bool, starts: &[usize]) -> Result<(), St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn title_and_time_stamp() {
+        let o = |title: Option<&str>| WriteOptions {
+            date: "20260102123456".into(),
+            title: title.map(str::to_string),
+            ..Default::default()
+        };
+        let h = header(&o(None), "X", (0, 0, 1, 1), false).unwrap();
+        // 12:34 on 02.01.26, no expiry
+        assert_eq!(
+            h[0x80..0x84],
+            (1_234_020_126u32 ^ HEADER_MASK).to_le_bytes()
+        );
+        assert_eq!(h[0x84..0x88], (u32::MAX ^ HEADER_MASK).to_le_bytes());
+        assert_eq!(time_stamp("20991231235959"), Ok(2_359_311_299));
+        assert!(time_stamp("2026010212xx00").is_err());
+    }
 
     #[test]
     fn labels_by_class() {

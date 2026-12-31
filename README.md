@@ -104,6 +104,28 @@ not have everything an ENC has.
    The charts are then in `Navionic/Charts` on the SD card.
 3. Eject the SD card properly before you take it out.
 
+### Optional: how long the charts are valid
+
+Charts get old: marks are moved, depths change. You can store on the SD card until when your charts are
+valid. While they are, the plotter offers its depth options, such as the shallow water colouring; after
+that day it asks for an update. Take that as the reminder to download new charts and convert them again.
+
+The information is made for one SD card. If your computer has a built-in SD card reader (Linux), put the
+card in, copy the charts to it as in step 5, and type (replace the path by the one of your SD card):
+
+```sh
+enc2nvx activate /media/me/SDCARD --card-id auto
+```
+
+USB readers do not tell the id of the card; `--card-id` then needs the 32 digits. The charts are valid for one
+year; `--valid-until 2027-06-30` sets another day. Everything else about the charts stays the same, and they are drawn
+without this step, too.
+
+This was tried on one plotter model. A card holding only the files enc2nvx writes was accepted and drawn.
+Before the last day the plotter offered its depth options. After the last day the charts still draw, but the plotter switches the
+depth options off and shows that the chart subscription has expired -- so depth settings made earlier are no longer applied. The
+depth options also need the plotter to have a position fix; without one it reports a missing GPS signal whatever the validity.
+
 ### 6. Use it in the plotter
 
 1. Switch the plotter off, insert the SD card and switch the plotter on. Some plotters look for new
@@ -118,7 +140,9 @@ not have everything an ENC has.
 |---|---|
 | `enc2nvx: command not found` | Open a new terminal. If that does not help, type `~/.cargo/bin/enc2nvx` instead of `enc2nvx`. |
 | the installation stops with an error about `gdal` or `geos` | Install the packages of step 1. |
-| `--out card is not empty` | Choose another name after `--out`, or add `--force`: the old folder is then renamed, not deleted. |
+| `--out card is not empty ... holds no charts` | Choose another name after `--out`. |
+| `already holds ... pass --overwrite` | These charts are in the folder already. Add `--overwrite` to replace them, or choose another name after `--out`. |
+| `has another key than the new charts` | The folder holds charts made for something else, for example for one SD card. Choose another name after `--out`. |
 | an update file is missing or damaged, or a cell cannot be read | Download the charts again. If an old chart is better than none, add `--ignore-errors`; `report.txt` names what is out of date or missing. |
 | the plotter does not show the charts | Check the folder names on the SD card, the chart source and the sonar chart option (steps 5 and 6). Zoom in to the area of the charts. Your plotter model may also not be supported. |
 | wind turbines or roads are missing | Set the chart details of the plotter to show everything. |
@@ -126,7 +150,8 @@ not have everything an ENC has.
 
 ## What it does not do
 
-* It only writes chart files. It does not read, decode, decrypt or copy existing nv2 charts.
+* It only writes chart files, and with `--card-id` their validity. It does not decode, decrypt or copy existing nv2 charts. (It compares the key
+  mark of the charts in the `--out` folder with its own, nothing more.)
 * It does not read encrypted ENC cells (S-63).
 * It writes no harbour guides, photos, raster charts or user edits.
 * Charts beyond 76 degrees north or south are refused; `--overview 9` converts them up to 82
@@ -137,14 +162,22 @@ not have everything an ENC has.
 
 ## More about converting
 
-`enc2nvx --help` explains every option.
+All options are listed under [Command line options](#command-line-options).
 
 * The input is one or more files and folders, formats mixed: ENC cells (`.000`) with their updates,
   OpenCPN SENC cells, GeoJSON files (`.geojson`), and folders with any of them. For example:
   `enc2nvx ENC_ROOT harbour.S57 notes.geojson --out card`
-* The folder after `--out` must be new or empty. With `--force` a non-empty one is first renamed to
-  `<name>.backup-<UTC time>`; nothing is deleted. Convert into a folder on your computer and copy
-  the result, not directly to the SD card.
+* The folder after `--out` must be new or empty, or hold charts with the same key in `Navionic/Charts`;
+  the new charts are then added to them. A folder with anything else is refused, because a plotter
+  reads only charts of one key on a card.
+* Nothing that exists is overwritten unless you add `--overwrite` (or `--force`, the same). It replaces
+  charts and reports of the same name; all other files stay. Without it the reports of a second
+  conversion are called `report2.txt` and `report2.jsn`.
+* Convert charts of the same waters together, in one go. Where charts of separate conversions
+  overlap, the plotter shows only one of them, not always the better one.
+* The card already holds other charts of the same waters, with the same key? Convert into its directory
+  with `--on-top`: the new charts are shown over the others wherever they have data.
+* Convert into a folder on your computer and copy the result, not directly to the SD card.
 * All inputs are converted together into one card. A file reached twice is read once; two
   different files of the same cell are refused. A GeoJSON file whose name is taken is called
   `<name>-2` (a warning in the report says so).
@@ -155,6 +188,131 @@ not have everything an ENC has.
 
 For scripts, the exit codes are: 0 = written, nothing left out; 2 = written, but some features were
 left out or errors ignored (see `report.txt`); 1 = error, no charts written.
+
+## Command line options
+
+This is the text of `enc2nvx --help`:
+
+```text
+usage: enc2nvx INPUT... --out DIR [options]
+       enc2nvx activate DIR --card-id HEX|auto [--valid-until YYYY-MM-DD]
+                        [--vendor TEXT] [--chart-title TEXT]
+
+examples:
+  enc2nvx ENC_ROOT --out card
+  enc2nvx ENC_ROOT harbour.S57 notes.geojson --out card
+  enc2nvx ENC_ROOT --out card --card-id auto
+
+INPUT: one or more files or directories, formats mixed as you like:
+  ENC cells (.000) with their update files (.001, .002 ...), which are applied; a
+    missing or damaged one is an error; a cell withdrawn by its producer is left out
+  OpenCPN SENC cells
+  GeoJSON files (.geojson); together with cells they are drawn on all zoom levels
+  directories, such as ENC_ROOT: everything of the above in them is converted
+
+Sonar charts: with --sonar the survey data in INPUT also goes into sonar chart files
+(.nv3), which a plotter draws when its sonar chart option is on. They are complete
+charts; where the depth areas of the survey data cover them, their depth areas,
+contours and soundings come from the survey data (ENC, SENC or GeoJSON with the
+classes DEPARE, DEPCNT, SOUNDG; other classes are ignored). Only the area around the
+survey is written: elsewhere, and zoomed out, a plotter shows its built-in map until
+the sonar chart option is switched off.
+
+The chart files are written to DIR/Navionic/Charts. DIR/report.txt lists what was
+converted and what was left out (DIR/report.jsn: the same for programs);
+DIR/sonar.txt and sonar.jsn are the reports of the sonar chart files.
+
+Validity: charts get old. With --card-id, DIR also gets a file that tells the plotter
+until when the charts are valid (one year, or --valid-until). While they are valid, a
+plotter offers its depth options, such as shallow water; afterwards it asks for an
+update. The file is made for one SD card and does not work on another one; the charts
+do not depend on it. The command activate writes it for charts converted before
+(DIR: the card directory, or the SD card itself) and changes no chart.
+
+options:
+  -o, --out DIR      output directory (required): new, empty, or with charts of the same key
+                     in DIR/Navionic/Charts; the new charts are added to those
+  --sonar INPUT      survey data for sonar chart files (experimental); switch the
+                     sonar chart option off away from the survey: detailed charts are
+                     hidden there; repeat it for more inputs
+  --on-top           for a directory (a card) that also holds other charts of the same
+                     waters: show the new charts over them wherever they have data.
+                     Without it the plotter picks one of the charts, which also hides
+                     the others beside its own data. The new charts go into
+                     DIR/Navionic/Charts/ENCMBM. At the edge of their coverage, and
+                     zoomed out until it is small on the screen, the other charts stay
+                     visible. Not together with --sonar
+  --overwrite        replace charts and reports of the same name in DIR; without it
+                     nothing that exists is changed. Other files stay in any case
+  --force            the same as --overwrite
+  --ignore-errors    convert although update files are missing or damaged or a cell
+                     cannot be read: such a cell is as of its last good update or
+                     left out; report.txt names every error (exit code 2)
+  --vendor TEXT      vendor name stored in the chart files (default: enc2nvx)
+  --chart-title TEXT title stored in the chart files (default: the corners
+                     of the chart area)
+  --card-id HEX|auto store until when the charts are valid, for this SD card: its id, 32
+                     hex digits as the operating system reports them, or auto = read
+                     it from the card in the built-in reader (Linux)
+  --valid-until YYYY-MM-DD
+                     last day the charts are valid (default: one year after --date)
+  -h, --help         show this help
+  -V, --version      show the version
+
+advanced options (normally not needed):
+  --date YYYYMMDDHHMMSS
+                     chart date, UTC (default: now); the same input, options,
+                     program version and date always give the same files
+  --producer TEXT    the same as --vendor
+  --sub-cid HEX|auto the same as --card-id
+  --expiration YYYY-MM-DD
+                     the same as --valid-until
+  --threads N        number of CPU threads (default: all); does not change the result
+  --max-blocks N     split a chart into several files of at most N map tiles each
+                     (default: no split)
+  --zmin N           zoom level of the detailed tiles (default: 6); higher = larger
+                     tiles; not used if the input has several usage bands
+  --overview N       coarsest zoom level with an overview (default: 11, 0 = none)
+  --no-usage-bands   treat all cells as one scale; by default each S-57 usage band
+                     (overview ... berthing) gets its own zoom levels
+  --promote-marks    show rocks, wrecks, obstructions, buoys, beacons and lights one
+                     zoom step earlier when zooming in. Benefit: dangers and marked
+                     channels are already visible on the wider view used for planning
+                     and coastal passages, where the coarser chart often leaves them
+                     out. Coastline and depths stay those of the coarser chart, and
+                     marks the source reserves for larger scales stay hidden: water
+                     without a mark is not proven clear. Needs cells of several usage
+                     bands. Off by default: the view gets busier, and good coarse
+                     charts already hold the marks that matter
+  --nested-areas cut|keep
+                     a depth area inside another one: cut it out of the outer area
+                     (default) or keep both as they are
+  --seal-key HEX     chart key for the seal (hex), used verbatim. Default: the public demo
+                     key, twenty ASCII '0' (3030...30); with it the chart loads in the chart
+                     engine with no card. Mutually exclusive with --seal-cid
+  --seal-cid HEX     bind the chart to one SD card: the card's own 16-byte identifier, exactly
+                     as the operating system reports it (32 hex digits). Its last byte is a
+                     check byte, recomputed for you, so the value needs no adjustment by hand.
+                     The chart then loads only on that card. Mutually exclusive with --seal-key.
+                     Per-card distribution is otherwise outside this tool's scope
+  --seal-mix HEX     mix constant for the seal (hex, 4 bytes). Default: fa12340b, derived
+                     from the demo cell's own clear bytes (S_tail XOR K_tail). It is a
+                     fixed interoperability constant the chart engine uses, the same for
+                     every card; normally leave it unset. Accepts spaces and a leading 0x,
+                     any case
+
+The charts are NOT FOR NAVIGATION: use official charts to navigate.
+
+exit codes:
+  0  charts written, nothing left out
+  2  charts written, but some features were left out or errors ignored
+     (see report.txt)
+  1  error, no charts written
+
+license: AGPL-3.0-or-later (GNU Affero General Public License, version 3 or
+  later), <https://www.gnu.org/licenses/agpl-3.0.html>. This is free software: you
+  may change and redistribute it under that license. There is no warranty.
+```
 
 ## What happens to the data
 

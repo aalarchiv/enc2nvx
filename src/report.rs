@@ -23,6 +23,7 @@ pub const REASONS: &[&str] = &[
     "name-only-area",
     "not-sonar-data",
     "replaced-by-sonar",
+    "other-chart-shown",
     "no-sonar-in-file",
 ];
 

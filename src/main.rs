@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #![forbid(unsafe_code)]
 
-use std::path::{Path, PathBuf};
+use enc2nvx::outdir;
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -29,6 +30,7 @@ fn main() -> ExitCode {
             enc2nvx::say!("enc2nvx {} -- {HELP}", enc2nvx::VERSION);
             ExitCode::SUCCESS
         }
+        Some("activate") => activate(&args[1..]),
         Some(_) => convert(&args),
     }
 }
@@ -38,13 +40,17 @@ struct Args {
     input: Vec<PathBuf>,
     sonar: Vec<PathBuf>,
     out: PathBuf,
-    force: bool,
+    overwrite: bool,
     layout: enc2nvx::layout::Options,
     nested: bool,
     date: Option<String>,
     producer: String,
+    title: Option<String>,
     seal_key: Vec<u8>,
     seal_mix: [u8; 4],
+    /// the SD card the validity file is made for
+    card_id: Option<[u8; 16]>,
+    valid_until: Option<String>,
 }
 
 /// Parse a hex string into bytes.  Forgiving: an optional `0x`/`0X` prefix, any spaces, and
@@ -100,19 +106,35 @@ fn parse_seal_cid(v: &str) -> Result<Vec<u8>, String> {
     Ok(enc2nvx::seal::normalize_id(&id).to_vec())
 }
 
+/// `--card-id`: the id of an SD card, or `auto` = that of the card in the reader.
+fn parse_card_id(v: &str) -> Result<[u8; 16], String> {
+    let v = if v.eq_ignore_ascii_case("auto") {
+        enc2nvx::card::read_id(std::path::Path::new("/sys/block"))?
+    } else {
+        v.to_string()
+    };
+    let b = parse_hex("--card-id", &v)?;
+    let id = <[u8; 16]>::try_from(b.as_slice())
+        .map_err(|_| "--card-id needs exactly 16 bytes (32 hex digits), or auto".to_string())?;
+    Ok(enc2nvx::seal::normalize_id(&id))
+}
+
 fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut input = Vec::new();
     let mut sonar = Vec::new();
     let mut out = None;
-    let mut force = false;
+    let mut overwrite = false;
     let mut layout = enc2nvx::layout::Options::default();
     let mut nested = true;
     let mut date = None;
     let mut producer = enc2nvx::encode::DEFAULT_PRODUCER.to_string();
+    let mut title = None;
     let mut seal_key = enc2nvx::seal::KEY.to_vec();
     let mut seal_mix = enc2nvx::seal::MIX;
     let mut seal_key_given = false;
     let mut seal_cid_given = false;
+    let mut card_id = None;
+    let mut valid_until = None;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         let mut value = || it.next().ok_or_else(|| format!("{arg} needs a value"));
@@ -123,9 +145,13 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         match arg.as_str() {
             "-o" | "--out" => out = Some(PathBuf::from(value()?)),
             "--sonar" => sonar.push(PathBuf::from(value()?)),
-            "--force" => force = true,
+            "--force" | "--overwrite" => overwrite = true,
             "--date" => date = Some(value()?.clone()),
-            "--producer" => producer = value()?.clone(),
+            "--vendor" | "--producer" => producer = value()?.clone(),
+            "--chart-title" => {
+                let v = value()?;
+                title = (!v.is_empty()).then(|| v.clone());
+            }
             "--seal-key" => {
                 seal_key = parse_seal_key(value()?)?;
                 seal_key_given = true;
@@ -134,6 +160,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 seal_key = parse_seal_cid(value()?)?;
                 seal_cid_given = true;
             }
+            "--card-id" | "--sub-cid" => card_id = Some(parse_card_id(value()?)?),
+            "--valid-until" | "--expiration" => valid_until = Some(value()?.clone()),
             "--seal-mix" => seal_mix = parse_seal_mix(value()?)?,
             "--zmin" => layout.zmin = int(value()?)?,
             "--overview" => layout.overview = int(value()?)?,
@@ -144,6 +172,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--no-usage-bands" => layout.usage_bands = false,
             "--ignore-errors" => layout.ignore_errors = true,
             "--promote-marks" => layout.promote_marks = true,
+            "--on-top" => layout.on_top = true,
             "--nested-areas" => {
                 nested = match value()?.as_str() {
                     "cut" => true,
@@ -158,6 +187,21 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     if input.is_empty() {
         return Err("no input given".into());
     }
+    if layout.on_top && !sonar.is_empty() {
+        return Err(
+            "--on-top and --sonar do not go together: with the sonar chart option on, a plotter \
+             draws the .nv3 files only"
+                .into(),
+        );
+    }
+    if let Some(d) = &valid_until {
+        enc2nvx::clock::check_day("--valid-until", d)?;
+        if card_id.is_none() {
+            return Err(
+                "--valid-until needs --card-id: the validity is stored for one SD card".into(),
+            );
+        }
+    }
     if seal_key_given && seal_cid_given {
         return Err(
             "--seal-key and --seal-cid cannot be used together: --seal-key gives the \
@@ -170,67 +214,17 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         input,
         sonar,
         out: out.ok_or("no --out DIR given")?,
-        force,
+        overwrite,
         layout,
         nested,
         date,
         producer,
+        title,
         seal_key,
         seal_mix,
+        card_id,
+        valid_until,
     })
-}
-
-/// The guard of the output directory: it must not exist or be empty.  A non-empty one is
-/// refused unless `force`; then it is moved aside to `<out>.backup-<UTC time>` (nothing is
-/// deleted) -> the backup path.  Runs before the conversion; the move happens after it.
-fn out_dir_guard(out: &Path, force: bool) -> Result<Option<PathBuf>, String> {
-    let shown = out.display();
-    let meta = match std::fs::symlink_metadata(out) {
-        Ok(m) => m,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("cannot inspect --out {shown}: {e}")),
-    };
-    if !meta.is_dir() {
-        return Err(format!("--out {shown} exists and is not a directory"));
-    }
-    let mut entries: Vec<String> = std::fs::read_dir(out)
-        .and_then(|d| {
-            d.map(|e| e.map(|e| e.file_name().to_string_lossy().into_owned()))
-                .collect()
-        })
-        .map_err(|e| format!("cannot inspect --out {shown} ({e}) -- refusing to write"))?;
-    if entries.is_empty() {
-        return Ok(None);
-    }
-    entries.sort();
-    if !force {
-        entries.truncate(8);
-        return Err(format!(
-            "--out {shown} is not empty ({}) -- pass --force to move it aside to \
-             {shown}.backup-<time> and write a new card",
-            entries.join(", ")
-        ));
-    }
-    let Some(name) = out.file_name() else {
-        return Err(format!("--force needs a named directory, not {shown}"));
-    };
-    let stamp: String = enc2nvx::report::now_stamp()
-        .chars()
-        .filter(char::is_ascii_digit)
-        .collect();
-    let backup = out.with_file_name(format!(
-        "{}.backup-{}-{}",
-        name.to_string_lossy(),
-        &stamp[..8],
-        &stamp[8..]
-    ));
-    if backup.exists() {
-        return Err(format!(
-            "{} exists already -- try again in a second",
-            backup.display()
-        ));
-    }
-    Ok(Some(backup))
 }
 
 fn convert_usage(why: &str) -> ExitCode {
@@ -239,6 +233,8 @@ fn convert_usage(why: &str) -> ExitCode {
 }
 
 const USAGE: &str = "enc2nvx INPUT... --out DIR [options]";
+const USAGE_ACTIVATE: &str =
+    "enc2nvx activate DIR --card-id HEX|auto [--valid-until YYYY-MM-DD] [--vendor TEXT] [--chart-title TEXT]";
 
 /// The text of `--help` after the version.  Every option is explained here;
 /// `tests/smoke.sh` holds the list.
@@ -246,10 +242,13 @@ const HELP: &str = "\
 converts electronic charts (S-57 ENC) into nv2 chart files
 
 usage: enc2nvx INPUT... --out DIR [options]
+       enc2nvx activate DIR --card-id HEX|auto [--valid-until YYYY-MM-DD]
+                        [--vendor TEXT] [--chart-title TEXT]
 
 examples:
   enc2nvx ENC_ROOT --out card
   enc2nvx ENC_ROOT harbour.S57 notes.geojson --out card
+  enc2nvx ENC_ROOT --out card --card-id auto
 
 INPUT: one or more files or directories, formats mixed as you like:
   ENC cells (.000) with their update files (.001, .002 ...), which are applied; a
@@ -270,15 +269,40 @@ The chart files are written to DIR/Navionic/Charts. DIR/report.txt lists what wa
 converted and what was left out (DIR/report.jsn: the same for programs);
 DIR/sonar.txt and sonar.jsn are the reports of the sonar chart files.
 
+Validity: charts get old. With --card-id, DIR also gets a file that tells the plotter
+until when the charts are valid (one year, or --valid-until). While they are valid, a
+plotter offers its depth options, such as shallow water; afterwards it asks for an
+update. The file is made for one SD card and does not work on another one; the charts
+do not depend on it. The command activate writes it for charts converted before
+(DIR: the card directory, or the SD card itself) and changes no chart.
+
 options:
-  -o, --out DIR      output directory (required); must be new or empty
+  -o, --out DIR      output directory (required): new, empty, or with charts of the same key
+                     in DIR/Navionic/Charts; the new charts are added to those
   --sonar INPUT      survey data for sonar chart files (experimental); switch the
                      sonar chart option off away from the survey: detailed charts are
                      hidden there; repeat it for more inputs
-  --force            if DIR is not empty, rename it to DIR.backup-<time> first
+  --on-top           for a directory (a card) that also holds other charts of the same
+                     waters: show the new charts over them wherever they have data.
+                     Without it the plotter picks one of the charts, which also hides
+                     the others beside its own data. The new charts go into
+                     DIR/Navionic/Charts/ENCMBM. At the edge of their coverage, and
+                     zoomed out until it is small on the screen, the other charts stay
+                     visible. Not together with --sonar
+  --overwrite        replace charts and reports of the same name in DIR; without it
+                     nothing that exists is changed. Other files stay in any case
+  --force            the same as --overwrite
   --ignore-errors    convert although update files are missing or damaged or a cell
                      cannot be read: such a cell is as of its last good update or
                      left out; report.txt names every error (exit code 2)
+  --vendor TEXT      vendor name stored in the chart files (default: enc2nvx)
+  --chart-title TEXT title stored in the chart files (default: the corners
+                     of the chart area)
+  --card-id HEX|auto store until when the charts are valid, for this SD card: its id, 32
+                     hex digits as the operating system reports them, or auto = read
+                     it from the card in the built-in reader (Linux)
+  --valid-until YYYY-MM-DD
+                     last day the charts are valid (default: one year after --date)
   -h, --help         show this help
   -V, --version      show the version
 
@@ -286,7 +310,10 @@ advanced options (normally not needed):
   --date YYYYMMDDHHMMSS
                      chart date, UTC (default: now); the same input, options,
                      program version and date always give the same files
-  --producer TEXT    producer name stored in the charts (default: enc2nvx)
+  --producer TEXT    the same as --vendor
+  --sub-cid HEX|auto the same as --card-id
+  --expiration YYYY-MM-DD
+                     the same as --valid-until
   --threads N        number of CPU threads (default: all); does not change the result
   --max-blocks N     split a chart into several files of at most N map tiles each
                      (default: no split)
@@ -355,8 +382,11 @@ fn convert(args: &[String]) -> ExitCode {
         },
         None => enc2nvx::clock::now_utc(),
     };
-    if let Err(e) = enc2nvx::clock::check_producer(&a.producer) {
-        return fail(e);
+    let title = a.title.as_deref().unwrap_or("");
+    for (option, text) in [("--vendor", a.producer.as_str()), ("--chart-title", title)] {
+        if let Err(e) = enc2nvx::clock::check_text(option, text) {
+            return fail(e);
+        }
     }
     if let Some(p) = a.sonar.iter().find(|p| !p.exists()) {
         return fail(format!("sonar input not found: {}", p.display()));
@@ -367,19 +397,25 @@ fn convert(args: &[String]) -> ExitCode {
         );
     }
     // fail fast on the output guard, before the conversion
-    let backup = match out_dir_guard(out, a.force) {
-        Ok(b) => b,
+    let before = match outdir::check(out, &a.seal_key, &a.seal_mix) {
+        Ok(n) => n,
         Err(e) => return fail(e),
     };
     let o = enc2nvx::encode::WriteOptions {
         date,
         producer: a.producer,
+        title: a.title,
         seal_key: a.seal_key,
         seal_mix: a.seal_mix,
     };
     let (lay, rep) = match enc2nvx::layout::plan_input(&a.input, &a.layout, a.nested) {
         Ok(v) => v,
         Err(e) => return fail(e.to_string()),
+    };
+    let card_title = match (&o.title, lay.cells.as_slice()) {
+        (Some(t), _) => t.clone(),
+        (None, [one]) => format!("Converted chart {one}"),
+        (None, all) => format!("Converted charts ({} cells)", all.len()),
     };
     let mut files = match enc2nvx::encode::build_files(&lay, &o) {
         Ok(f) => f,
@@ -404,56 +440,82 @@ fn convert(args: &[String]) -> ExitCode {
             Err(e) => return fail(e),
         }
     }
+    // where everything goes, before anything is written
+    let mut charts = outdir::charts_dir(out);
+    if a.layout.on_top {
+        charts.push(enc2nvx::ontop::FOLDER);
+    }
+    let names: Vec<String> = files.iter().map(|(n, _)| n.clone()).collect();
+    let to = match outdir::targets(&charts, &names, a.overwrite) {
+        Ok(t) => t,
+        Err(e) => return fail(e),
+    };
+    let wanted: Vec<&str> = reports.iter().flat_map(|r| [r.0, r.1]).collect();
+    let report_to = match outdir::report_names(out, &wanted, a.overwrite)
+        .and_then(|n| outdir::targets(out, &n, a.overwrite))
+    {
+        Ok(t) => t,
+        Err(e) => return fail(e),
+    };
+    let until = a
+        .valid_until
+        .unwrap_or_else(|| enc2nvx::clock::year_after(&o.date));
+    let validity = a.card_id.map(|id| (id, card_title, until));
+    let mut card_files = Vec::new();
+    if let Some((id, title, until)) = &validity {
+        match card_root_files(out, *id, title, until, &o.producer, a.overwrite) {
+            Ok(f) => card_files = f,
+            Err(e) => return fail(e),
+        }
+    }
+    let replaced = to.iter().filter(|(_, old)| *old).count();
     let stamp = enc2nvx::report::date_stamp(&o.date);
     let mut written = Vec::new();
     let mut totals = Vec::new();
-    for (txt, jsn, rep) in &reports {
+    for (i, (txt, _, rep)) in reports.iter().enumerate() {
+        let (p_txt, p_jsn) = (&report_to[2 * i].0, &report_to[2 * i + 1].0);
         match rep.check() {
-            Ok(t) => totals.push((*txt, t)),
+            Ok(t) => totals.push((*txt, p_txt.clone(), t)),
             Err(e) => return fail(e),
         }
         let mut j = String::new();
         enc2nvx::pyfmt::json_pretty(&rep.to_value(enc2nvx::report::head_at(&stamp)), 0, &mut j);
-        written.push((out.join(txt), rep.to_text("enc2nvx", &stamp).into_bytes()));
-        written.push((out.join(jsn), j.into_bytes()));
+        written.push((p_txt.clone(), rep.to_text("enc2nvx", &stamp).into_bytes()));
+        written.push((p_jsn.clone(), j.into_bytes()));
     }
-    if let Some(b) = &backup {
-        if let Err(e) = std::fs::rename(out, b) {
-            return fail(format!(
-                "moving {} aside to {}: {e}",
-                out.display(),
-                b.display()
-            ));
-        }
-        enc2nvx::say!(
-            "[enc2nvx] the existing {} moved to {}",
-            out.display(),
-            b.display()
-        );
-    }
-    let charts = out.join("Navionic").join("Charts");
     if let Err(e) = std::fs::create_dir_all(&charts) {
         return fail(format!("{}: {e}", charts.display()));
     }
-    for (name, img) in files {
+    for ((_, img), (path, old)) in files.into_iter().zip(to) {
         enc2nvx::say!(
-            "[enc2nvx] chart file {}: {} bytes",
-            charts.join(&name).display(),
-            img.len()
+            "[enc2nvx] chart file {}: {} bytes{}",
+            path.display(),
+            img.len(),
+            if old { " (replaces the old one)" } else { "" }
         );
-        written.push((charts.join(name), img));
+        written.push((path, img));
     }
-    for (i, (path, bytes)) in written.iter().enumerate() {
-        if let Err(e) = std::fs::write(path, bytes) {
-            // a full disk, for example: leave no half card that looks like a good one
-            // (the directory was new or empty, so these files are all from this run)
-            for (p, _) in &written[..=i] {
-                let _ = std::fs::remove_file(p);
+    written.extend(card_files);
+    if let Err(e) = outdir::write_all(&written) {
+        return fail(e);
+    }
+    if let Some((_, _, until)) = &validity {
+        say_validity(out, until);
+    }
+    if before > replaced {
+        enc2nvx::say_err!(
+            "enc2nvx: warning: {} other chart(s) were in {} before; where they cover the same waters as the \
+             new ones, the plotter shows only one of them, not always the better one{}",
+            before - replaced,
+            outdir::charts_dir(out).display(),
+            if a.layout.on_top {
+                ""
+            } else {
+                " (--on-top shows the new ones)"
             }
-            return fail(format!("{}: {e} -- no charts written", path.display()));
-        }
+        );
     }
-    for (txt, t) in &totals {
+    for (txt, path, t) in &totals {
         enc2nvx::say!(
             "[enc2nvx] {}: {} -- input {} = written {} + dropped {} + skipped {}",
             if *txt == SONAR_TXT {
@@ -461,7 +523,7 @@ fn convert(args: &[String]) -> ExitCode {
             } else {
                 "report"
             },
-            out.join(txt).display(),
+            path.display(),
             t.all.input,
             t.all.written,
             t.all.dropped,
@@ -469,7 +531,7 @@ fn convert(args: &[String]) -> ExitCode {
         );
     }
     if totals[0]
-        .1
+        .2
         .by_class
         .iter()
         .any(|(c, n)| c == "SBDARE" && n.written > 0)
@@ -484,12 +546,12 @@ fn convert(args: &[String]) -> ExitCode {
             said.push(&w.detail);
         }
     }
-    for (txt, t) in &totals {
+    for (_, path, t) in &totals {
         if t.all.dropped > 0 {
             enc2nvx::say_err!(
                 "enc2nvx: warning: {} input feature(s) dropped -- they are listed in {} (exit code 2)",
                 t.all.dropped,
-                out.join(txt).display()
+                path.display()
             );
         }
     }
@@ -500,6 +562,105 @@ fn convert(args: &[String]) -> ExitCode {
             .max()
             .unwrap_or(0),
     )
+}
+
+/// The validity file for the SD card `id`, and the config file where there is none -> [(path, bytes)].
+fn card_root_files(
+    out: &std::path::Path,
+    id: [u8; 16],
+    title: &str,
+    until: &str,
+    vendor: &str,
+    overwrite: bool,
+) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+    use enc2nvx::card;
+    let to = outdir::targets(out, &[card::VALIDITY.into()], overwrite)?;
+    let tag = card::tag_of(out);
+    let file = card::validity_file(&card::Validity {
+        id,
+        tag: &tag,
+        title,
+        until,
+    });
+    let mut v = vec![(to[0].0.clone(), file)];
+    let config = outdir::targets(out, &[card::CONFIG.into()], true)?;
+    if !config[0].1 {
+        v.push((config[0].0.clone(), card::config_file(vendor)));
+    }
+    Ok(v)
+}
+
+fn say_validity(out: &std::path::Path, until: &str) {
+    let over = until.replace('-', "").as_str() < &enc2nvx::clock::now_utc()[..8];
+    enc2nvx::say!(
+        "[enc2nvx] {}: charts valid until {until}{}, for this SD card only",
+        out.join(enc2nvx::card::VALIDITY).display(),
+        if over { " (that is over)" } else { "" }
+    );
+}
+
+/// `activate DIR --card-id HEX|auto`: the validity file for charts that are there already.
+fn activate(args: &[String]) -> ExitCode {
+    let usage = |why: &str| {
+        enc2nvx::say_err!("enc2nvx: {why}\nusage: {USAGE_ACTIVATE}\ntry: enc2nvx --help");
+        ExitCode::from(1)
+    };
+    let parse = || -> Result<_, String> {
+        let (mut dir, mut id, mut until, mut vendor, mut title) = (None, None, None, None, None);
+        let mut it = args.iter();
+        while let Some(arg) = it.next() {
+            let mut value = || it.next().ok_or_else(|| format!("{arg} needs a value"));
+            match arg.as_str() {
+                "--card-id" | "--sub-cid" => id = Some(parse_card_id(value()?)?),
+                "--valid-until" | "--expiration" => {
+                    let d = value()?;
+                    enc2nvx::clock::check_day("--valid-until", d)?;
+                    until = Some(d.clone());
+                }
+                "--vendor" | "--producer" | "--chart-title" => {
+                    let v = value()?;
+                    enc2nvx::clock::check_text(arg, v)?;
+                    *(if arg == "--chart-title" {
+                        &mut title
+                    } else {
+                        &mut vendor
+                    }) = Some(v.clone());
+                }
+                a if a.starts_with('-') => return Err(format!("unknown option {arg:?}")),
+                _ if dir.is_none() => dir = Some(PathBuf::from(arg)),
+                _ => return Err("activate takes one directory".into()),
+            }
+        }
+        Ok((
+            dir.ok_or("activate needs the directory of a card")?,
+            id.ok_or("activate needs --card-id HEX|auto")?,
+            until.unwrap_or_else(|| enc2nvx::clock::year_after(&enc2nvx::clock::now_utc())),
+            vendor.unwrap_or_else(|| enc2nvx::encode::DEFAULT_PRODUCER.to_string()),
+            title
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| "Converted charts".into()),
+        ))
+    };
+    let (dir, id, until, vendor, title) = match parse() {
+        Ok(v) => v,
+        Err(e) => return usage(&e),
+    };
+    let done = outdir::count_charts(&dir).and_then(|n| {
+        if n == 0 {
+            return Err(format!(
+                "{} holds no charts in Navionic/Charts",
+                dir.display()
+            ));
+        }
+        let files = card_root_files(&dir, id, &title, &until, &vendor, true)?;
+        outdir::write_all(&files)
+    });
+    if let Err(e) = done {
+        enc2nvx::say_err!("enc2nvx: error: {e}");
+        return ExitCode::from(1);
+    }
+    say_validity(&dir, &until);
+    ExitCode::SUCCESS
 }
 
 /// The report files in the card root (8.3 names).

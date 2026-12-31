@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! The writer's header inputs from outside the data: the compilation date, the header mask
-//! and the producer text.
+//! and the vendor and title texts.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -39,6 +39,23 @@ pub fn check_date(d: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A day `YYYY-MM-DD`.
+pub fn check_day(option: &str, d: &str) -> Result<(), String> {
+    let b = d.as_bytes();
+    let shape = b.len() == 10 && b[4] == b'-' && b[7] == b'-' && d.is_ascii();
+    if shape && check_date(&(d.replace('-', "") + "000000")).is_ok() {
+        return Ok(());
+    }
+    Err(format!("{option} must be a day YYYY-MM-DD, got {d:?}"))
+}
+
+/// The day (`YYYY-MM-DD`) one year after the time `d` (`YYYYMMDDHHMMSS`).
+pub fn year_after(d: &str) -> String {
+    let y = d[..4].parse::<i64>().unwrap_or(0) + 1;
+    let day = if &d[4..8] == "0229" { "28" } else { &d[6..8] };
+    format!("{y:04}-{}-{day}", &d[4..6])
+}
+
 /// The current UTC time as `YYYYMMDDHHMMSS`.
 pub fn now_utc() -> String {
     let secs = SystemTime::now()
@@ -63,14 +80,14 @@ pub fn now_utc() -> String {
     )
 }
 
-/// The `--producer` text: Latin-1, at most 255 bytes, no NUL.
-pub fn check_producer(text: &str) -> Result<(), String> {
+/// The text of `--vendor` or `--chart-title`: Latin-1, at most 255 bytes, no NUL.
+pub fn check_text(option: &str, text: &str) -> Result<(), String> {
     if text.chars().any(|c| c as u32 > 0xff) {
-        return Err(format!("--producer must be Latin-1 text, got {text:?}"));
+        return Err(format!("{option} must be Latin-1 text, got {text:?}"));
     }
     if text.chars().count() > 255 || text.contains('\0') {
         return Err(format!(
-            "--producer must be at most 255 bytes without NUL, got {text:?}"
+            "{option} must be at most 255 bytes without NUL, got {text:?}"
         ));
     }
     Ok(())
@@ -92,10 +109,20 @@ mod tests {
     }
 
     #[test]
-    fn producers() {
-        assert!(check_producer("enc2nvx").is_ok());
-        assert!(check_producer("caf\u{e9}").is_ok());
-        assert!(check_producer("\u{20ac}").is_err());
-        assert!(check_producer(&"x".repeat(256)).is_err());
+    fn days() {
+        assert!(check_day("--valid-until", "2027-02-28").is_ok());
+        for bad in ["2027-02-29", "20270228", "2027-2-28", "2027-02-2x"] {
+            assert!(check_day("--valid-until", bad).is_err(), "{bad}");
+        }
+        assert_eq!(year_after("20261230120000"), "2027-12-30");
+        assert_eq!(year_after("20280229000000"), "2029-02-28");
+    }
+
+    #[test]
+    fn texts() {
+        assert!(check_text("--vendor", "enc2nvx").is_ok());
+        assert!(check_text("--vendor", "caf\u{e9}").is_ok());
+        assert!(check_text("--vendor", "\u{20ac}").is_err());
+        assert!(check_text("--vendor", &"x".repeat(256)).is_err());
     }
 }

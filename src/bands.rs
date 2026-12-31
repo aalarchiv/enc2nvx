@@ -33,7 +33,9 @@ use crate::world::world_to_lonlat;
 use crate::{band, layout};
 
 /// The coverage of each band present, bands in the order they first appear.
-type Coverage<'g> = Vec<(u8, Geom<'g>)>;
+pub(crate) type Coverage<'g> = Vec<(u8, Geom<'g>)>;
+/// The features of each band.
+pub(crate) type ByBand = Vec<(u8, Vec<LFeature>)>;
 /// A band, its tiles and the features of its tiles.
 pub type BandLayout = (u8, Vec<Plan>, Vec<LFeature>);
 
@@ -41,7 +43,7 @@ fn err(s: impl Into<String>) -> PrepareError {
     PrepareError(s.into())
 }
 
-fn gerr(e: GeosError) -> PrepareError {
+pub(crate) fn gerr(e: GeosError) -> PrepareError {
     PrepareError(format!("GEOS: {}", e.0))
 }
 
@@ -254,9 +256,59 @@ fn attr<'f>(f: &'f LFeature, key: &str) -> Option<&'f Value> {
     f.attrs.iter().find(|(k, _)| k == key).map(|(_, v)| v)
 }
 
+/// The coverage of one cell: its M_COVR CATCOV 1 areas, else the bbox of its features -> (areas,
+/// taken from the bbox); no areas for a cell without data.
+fn cell_areas<'g>(g: &'g Geos, fs: &[LFeature]) -> Result<(Vec<Geom<'g>>, bool), PrepareError> {
+    let mut polys: Vec<Geom> = Vec::new();
+    for f in fs {
+        if f.cls == "M_COVR" && f.prim == Prim::Area && is_catcov_1(attr(f, "CATCOV")) {
+            if let Some(p) = area_geom(g, &f.parts).map_err(gerr)? {
+                polys.push(p);
+            }
+        }
+    }
+    if !polys.is_empty() {
+        return Ok((polys, false));
+    }
+    let b = fs.iter().map(extent).fold(
+        (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ),
+        |a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)),
+    );
+    if b.0 > b.2 {
+        return Ok((polys, false));
+    }
+    polys.push(g.rect(b.0, b.1, b.2, b.3).map_err(gerr)?);
+    Ok((polys, true))
+}
+
+fn union<'g>(g: &'g Geos, ps: &[Geom<'g>]) -> Result<Geom<'g>, PrepareError> {
+    let refs: Vec<&Geom> = ps.iter().collect();
+    g.union_all(&refs).map_err(gerr)
+}
+
+/// The coverage of cells taken as charts of one scale.
+pub(crate) fn coverage_of_all<'g>(
+    g: &'g Geos,
+    cells: &[(String, Vec<LFeature>)],
+) -> Result<Geom<'g>, PrepareError> {
+    let mut each = Vec::new();
+    for (_, fs) in cells {
+        let (polys, _) = cell_areas(g, fs)?;
+        if !polys.is_empty() {
+            each.push(union(g, &polys)?);
+        }
+    }
+    union(g, &each)
+}
+
 /// {band: coverage}: the union of the M_COVR CATCOV 1 areas of the band's cells; a cell without
 /// one gives the bbox of its features.  Bands in the order they first appear.
-fn coverage<'g>(
+pub(crate) fn coverage<'g>(
     g: &'g Geos,
     cells: &[(String, Vec<LFeature>)],
     overlays: &HashSet<String>,
@@ -265,36 +317,12 @@ fn coverage<'g>(
     let mut missing = Vec::new();
     for (name, fs) in cells.iter().filter(|(n, _)| !overlays.contains(n)) {
         let Some(u) = cell_band(name) else { continue };
-        let mut polys: Vec<Geom> = Vec::new();
-        for f in fs {
-            if f.cls == "M_COVR" && f.prim == Prim::Area && is_catcov_1(attr(f, "CATCOV")) {
-                if let Some(p) = area_geom(g, &f.parts).map_err(gerr)? {
-                    polys.push(p);
-                }
-            }
-        }
+        let (polys, from_bbox) = cell_areas(g, fs)?;
         if polys.is_empty() {
-            let pts: Vec<P> = fs
-                .iter()
-                .flat_map(|f| f.parts.iter().flat_map(|p| p.iter().copied()))
-                .collect();
-            if pts.is_empty() {
-                continue;
-            }
+            continue;
+        }
+        if from_bbox {
             missing.push(name.clone());
-            let (mut x0, mut y0, mut x1, mut y1) = (
-                f64::INFINITY,
-                f64::INFINITY,
-                f64::NEG_INFINITY,
-                f64::NEG_INFINITY,
-            );
-            for (x, y) in pts {
-                x0 = x0.min(x);
-                y0 = y0.min(y);
-                x1 = x1.max(x);
-                y1 = y1.max(y);
-            }
-            polys.push(g.rect(x0, y0, x1, y1).map_err(gerr)?);
         }
         match per.iter_mut().find(|(k, _)| *k == u) {
             Some((_, v)) => v.extend(polys),
@@ -303,8 +331,7 @@ fn coverage<'g>(
     }
     let mut out = Vec::new();
     for (u, ps) in per {
-        let refs: Vec<&Geom> = ps.iter().collect();
-        out.push((u, g.union_all(&refs).map_err(gerr)?));
+        out.push((u, union(g, &ps)?));
     }
     Ok((out, missing))
 }
@@ -695,17 +722,12 @@ fn fill_one<'g>(
     clip_feature(g, f, r, pr, coast)
 }
 
-/// The tiles and features of every band present, the finest first.  `sonar`: features that need
-/// tiles too but are merged by the caller.
-pub fn plan(
-    g: &Geos,
+/// The features of the cells by band (bands in the order they first appear), and those of the
+/// overlays.
+pub(crate) fn split_bands(
     cells: &[(String, Vec<LFeature>)],
     overlays: &HashSet<String>,
-    overview: i64,
-    promote: bool,
-    sonar: &[LFeature],
-    rep: &Report,
-) -> Result<Vec<BandLayout>, PrepareError> {
+) -> Result<(ByBand, Vec<LFeature>), PrepareError> {
     let mut by_band: Vec<(u8, Vec<LFeature>)> = Vec::new();
     let mut extra: Vec<LFeature> = Vec::new();
     for (n, fs) in cells {
@@ -720,6 +742,107 @@ pub fn plan(
             None => by_band.push((u, keep.collect())),
         }
     }
+    Ok((by_band, extra))
+}
+
+fn of_band(by_band: &[(u8, Vec<LFeature>)], u: u8) -> &[LFeature] {
+    by_band
+        .iter()
+        .find(|(k, _)| *k == u)
+        .map_or(&[][..], |(_, v)| v.as_slice())
+}
+
+/// The features of the tiles (`tiles_area`) of band u -> (features, promoted marks among them):
+/// its own whole, those of the other bands cut to where they are the source.  `promote_lo`: the
+/// band's finest view level when marks of the next finer band are brought forward.
+pub(crate) fn band_features<'g>(
+    g: &'g Geos,
+    u: u8,
+    by_band: &[(u8, Vec<LFeature>)],
+    cov: &[(u8, Geom<'g>)],
+    tiles_area: &Geom<'g>,
+    promote_lo: Option<i64>,
+    rep: &Report,
+) -> Result<(Vec<LFeature>, usize), PrepareError> {
+    let coast = !by_band
+        .iter()
+        .any(|(_, fs)| fs.iter().any(|f| f.cls == "COALNE"));
+    let mut feats: Vec<LFeature> = of_band(by_band, u).to_vec();
+    let mut npro = 0;
+    if let Some(lo) = promote_lo {
+        if let Some((_, mine)) = cov.iter().find(|(k, _)| *k == u) {
+            let mi = mine.intersection(tiles_area).map_err(gerr)?;
+            let pm = mi.prepare().map_err(gerr)?;
+            let own_u = of_band(by_band, u);
+            for f in promoted_marks(u, by_band, own_u, lo, rep) {
+                let (x, y) = first_xy(f);
+                if pm.contains(&g.point(x, y).map_err(gerr)?).map_err(gerr)? {
+                    let mut f = f.clone();
+                    crate::report::set(&mut f.attrs, LEVEL, Value::Int(lo as i128));
+                    feats.push(f);
+                    npro += 1;
+                }
+            }
+        }
+    }
+    for (k, region_k) in source_regions(u, cov).map_err(gerr)? {
+        if k == u || region_k.is_empty().map_err(gerr)? {
+            continue;
+        }
+        let r = region_k.intersection(tiles_area).map_err(gerr)?;
+        if r.is_empty().map_err(gerr)? {
+            continue;
+        }
+        let shape_only = k > u + 1;
+        let todo: Vec<&LFeature> = of_band(by_band, k)
+            .iter()
+            .filter(|f| !f.parts.is_empty() && !(shape_only && f.prim == Prim::Point))
+            .collect();
+        // the clip of each feature in parallel (region and tiles moved as WKB), in order
+        let (r_wkb, t_wkb) = (
+            r.to_wkb().map_err(gerr)?,
+            tiles_area.to_wkb().map_err(gerr)?,
+        );
+        let clipped = crate::par::map(todo.len(), |items| {
+            let g = Geos::new();
+            let mut out = Vec::new();
+            let setup = (|| -> Result<_, GeosError> {
+                let r = g.from_wkb(&r_wkb)?;
+                let t = g.from_wkb(&t_wkb)?;
+                Ok((r, t))
+            })();
+            let (r, t) = match setup {
+                Ok(v) => v,
+                Err(e) => return items.map(|j| (j, Err(e.clone()))).collect(),
+            };
+            let (pr, pt) = match (r.prepare(), t.prepare()) {
+                (Ok(pr), Ok(pt)) => (pr, pt),
+                (Err(e), _) | (_, Err(e)) => return items.map(|j| (j, Err(e.clone()))).collect(),
+            };
+            for j in items {
+                out.push((j, fill_one(&g, todo[j], shape_only, &r, &pr, &pt, coast)));
+            }
+            out
+        });
+        for c in clipped {
+            feats.extend(c.map_err(gerr)?);
+        }
+    }
+    Ok((feats, npro))
+}
+
+/// The tiles and features of every band present, the finest first.  `sonar`: features that need
+/// tiles too but are merged by the caller.
+pub fn plan(
+    g: &Geos,
+    cells: &[(String, Vec<LFeature>)],
+    overlays: &HashSet<String>,
+    overview: i64,
+    promote: bool,
+    sonar: &[LFeature],
+    rep: &Report,
+) -> Result<Vec<BandLayout>, PrepareError> {
+    let (by_band, extra) = split_bands(cells, overlays)?;
     let own = |u: u8| -> &[LFeature] {
         by_band
             .iter()
@@ -741,9 +864,6 @@ pub fn plan(
     let umin = *present.iter().min().ok_or_else(|| err("no coverage"))?;
     let mut bands_desc = present.clone();
     bands_desc.sort_unstable_by(|a, b| b.cmp(a));
-    let coast = !by_band
-        .iter()
-        .any(|(_, fs)| fs.iter().any(|f| f.cls == "COALNE"));
     let mut out = Vec::new();
     for u in bands_desc {
         let mut region = if u == umin {
@@ -799,71 +919,16 @@ pub fn plan(
         let brefs: Vec<&Geom> = boxes.iter().collect();
         let tiles_area = g.union_all(&brefs).map_err(gerr)?;
         let lo = rng.iter().map(|r| r.0).min().unwrap_or(0);
-        // band_features
-        let mut feats: Vec<LFeature> = own(u).to_vec();
-        let n_own = feats.len();
-        let mut npro = 0;
-        if promote {
-            if let Some((_, mine)) = cov.iter().find(|(k, _)| *k == u) {
-                let mi = mine.intersection(&tiles_area).map_err(gerr)?;
-                let pm = mi.prepare().map_err(gerr)?;
-                let own_u = own(u);
-                for f in promoted_marks(u, &by_band, own_u, lo, rep) {
-                    let (x, y) = first_xy(f);
-                    if pm.contains(&g.point(x, y).map_err(gerr)?).map_err(gerr)? {
-                        let mut f = f.clone();
-                        crate::report::set(&mut f.attrs, LEVEL, Value::Int(lo as i128));
-                        feats.push(f);
-                        npro += 1;
-                    }
-                }
-            }
-        }
-        for (k, region_k) in source_regions(u, &cov).map_err(gerr)? {
-            if k == u || region_k.is_empty().map_err(gerr)? {
-                continue;
-            }
-            let r = region_k.intersection(&tiles_area).map_err(gerr)?;
-            if r.is_empty().map_err(gerr)? {
-                continue;
-            }
-            let shape_only = k > u + 1;
-            let todo: Vec<&LFeature> = own(k)
-                .iter()
-                .filter(|f| !f.parts.is_empty() && !(shape_only && f.prim == Prim::Point))
-                .collect();
-            // the clip of each feature in parallel (region and tiles moved as WKB), in order
-            let (r_wkb, t_wkb) = (
-                r.to_wkb().map_err(gerr)?,
-                tiles_area.to_wkb().map_err(gerr)?,
-            );
-            let clipped = crate::par::map(todo.len(), |items| {
-                let g = Geos::new();
-                let mut out = Vec::new();
-                let setup = (|| -> Result<_, GeosError> {
-                    let r = g.from_wkb(&r_wkb)?;
-                    let t = g.from_wkb(&t_wkb)?;
-                    Ok((r, t))
-                })();
-                let (r, t) = match setup {
-                    Ok(v) => v,
-                    Err(e) => return items.map(|j| (j, Err(e.clone()))).collect(),
-                };
-                let (pr, pt) = match (r.prepare(), t.prepare()) {
-                    (Ok(pr), Ok(pt)) => (pr, pt),
-                    (Err(e), _) | (_, Err(e)) => {
-                        return items.map(|j| (j, Err(e.clone()))).collect()
-                    }
-                };
-                for j in items {
-                    out.push((j, fill_one(&g, todo[j], shape_only, &r, &pr, &pt, coast)));
-                }
-                out
-            });
-            for c in clipped {
-                feats.extend(c.map_err(gerr)?);
-            }
-        }
+        let (mut feats, npro) = band_features(
+            g,
+            u,
+            &by_band,
+            &cov,
+            &tiles_area,
+            promote.then_some(lo),
+            rep,
+        )?;
+        let n_own = own(u).len();
         let n_filled = feats.len() - n_own - npro;
         feats.extend(extra.iter().cloned());
         let levels: Vec<String> = rng.iter().map(|(a, b)| format!("{a}..{b}")).collect();

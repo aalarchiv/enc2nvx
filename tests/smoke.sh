@@ -197,23 +197,104 @@ rc=$(run tests/data/sonar.geojson --out "$T/s2" --sonar tests/data/survey.geojso
 [ "$rc" = 1 ] && [ ! -e "$T/s2" ] || fail "--sonar with an old date: exit $rc, want 1 and no output"
 ok "--sonar writes a sonar chart file and its report; the plain chart stays the same"
 
-before=$(cat "$T/a/report.txt" "$T/a/Navionic/Charts/smoke.nv2" | cksum)
-rc=$(run "$IN" --out "$T/a")
-[ "$rc" = 1 ] || fail "non-empty --out: exit $rc, want 1"
-grep -q "not empty" "$T/err" || fail "non-empty --out: no message"
-[ "$before" = "$(cat "$T/a/report.txt" "$T/a/Navionic/Charts/smoke.nv2" | cksum)" ] ||
-    fail "non-empty --out was changed"
-[ "$(ls -d "$T"/a.backup-* 2>/dev/null | wc -l)" = 0 ] || fail "a backup without --force"
-ok "exit 1 on a non-empty --out, nothing touched"
+# --out with charts: other charts of the same key are added, nothing that exists changes unless
+# --overwrite (or --force) is given; anything else that is not empty is refused
+D="--date 20260101000000"
+sums() { (cd "$1" && find . -type f -exec cksum {} + | sort -k3); }
+sums "$T/a" >"$T/before"
+rc=$(run "$IN" --out "$T/a" $D)
+[ "$rc" = 1 ] || fail "a chart that exists: exit $rc, want 1"
+grep -q "already holds smoke.nv2 -- pass --overwrite" "$T/err" || fail "a chart that exists: no message"
+sums "$T/a" | cmp -s - "$T/before" || fail "a refused conversion changed --out"
+ok "a chart that exists is not overwritten without --overwrite"
+
+# --on-top: the charts go into a folder of their own, beside a chart of the same name; the guard
+# for existing files and other keys looks there, too
+cp -r "$T/a" "$T/top"
+rc=$(run "$IN" --out "$T/top" $D --on-top)
+[ "$rc" = 2 ] && [ -f "$T/top/Navionic/Charts/ENCMBM/smoke.nv2" ] || fail "--on-top: exit $rc or no ENCMBM/smoke.nv2"
+cmp -s "$T/a/Navionic/Charts/smoke.nv2" "$T/top/Navionic/Charts/smoke.nv2" || fail "--on-top changed the other chart"
+rc=$(run "$IN" --out "$T/top" $D --on-top)
+[ "$rc" = 1 ] && grep -q "ENCMBM already holds smoke.nv2 -- pass --overwrite" "$T/err" || fail "--on-top twice: exit $rc, want 1"
+rc=$(run "$IN" --out "$T/top2" $D --on-top)
+rc=$(run tests/data/areas.geojson --out "$T/top2" $D --seal-key a1b2c3d4)
+[ "$rc" = 1 ] && grep -q "has another key" "$T/err" || fail "another key beside ENCMBM: exit $rc, want 1"
+rc=$(run "$IN" --out "$T/top3" $D --on-top --sonar tests/data/survey.geojson)
+[ "$rc" = 1 ] && [ ! -e "$T/top3" ] || fail "--on-top with --sonar: exit $rc, want 1 and no output"
+ok "--on-top writes to ENCMBM and leaves the other charts alone"
+
+# --card-id: the validity file for one SD card, one year from --date; without it no such file
+ID=$(printf "0123456789abcdef%.0s" 1 2)
+[ ! -e "$T/a/eligibility.xml" ] && [ ! -e "$T/a/config.xml" ] || fail "card files without --card-id"
+rc=$(run "$IN" --out "$T/v" $D --card-id $ID)
+[ "$rc" = 2 ] && [ -f "$T/v/eligibility.xml" ] && grep -q "<vendorName>enc2nvx<" "$T/v/config.xml" &&
+    grep -q "valid until 2027-01-01" "$T/out" || fail "--card-id: exit $rc"
+run "$IN" --out "$T/v0" $D >/dev/null
+diff -r "$T/v0/Navionic" "$T/v/Navionic" >/dev/null || fail "--card-id changes the chart"
+grep -q "expiration" "$T/v/eligibility.xml" && fail "the validity file is not encrypted"
+cp -r "$T/v" "$T/v2"
+rc=$(run activate "$T/v2" --card-id $ID --valid-until 2027-01-01 --chart-title "Converted chart smoke")
+[ "$rc" = 0 ] && diff -r "$T/v" "$T/v2" >/dev/null || fail "activate: exit $rc, or not the files of --card-id"
+rc=$(run activate "$T/v2" --card-id $ID --valid-until 2020-01-01)
+[ "$rc" = 0 ] && grep -q "that is over" "$T/out" || fail "activate with a day in the past: exit $rc or no hint"
+for bad in "--card-id 12" "--card-id $ID --valid-until 2027-02-30" "--valid-until 2027-01-01" ""; do
+    rc=$(run activate "$T/v2" $bad)
+    [ "$rc" = 1 ] || fail "activate $bad: exit $rc, want 1"
+done
+rc=$(run "$IN" --out "$T/v3" --valid-until 2027-01-01)
+[ "$rc" = 1 ] && [ ! -e "$T/v3" ] || fail "--valid-until without --card-id: exit $rc, want 1 and no output"
+rc=$(run activate "$T/missing" --card-id $ID)
+[ "$rc" = 1 ] && [ ! -e "$T/missing" ] || fail "activate without a card: exit $rc, want 1"
+ok "--card-id and activate write the validity for one SD card and change no chart"
 
 echo keep >"$T/a/user-file"
-rc=$(run "$IN" --out "$T/a" --force)
-[ "$rc" = 2 ] || fail "--force: exit $rc, want 2"
-bak=$(ls -d "$T"/a.backup-* 2>/dev/null)
-[ "$(echo "$bak" | wc -l)" = 1 ] && [ -f "$bak/user-file" ] && [ -f "$bak/report.txt" ] ||
-    fail "--force: no backup with the old content"
-[ ! -e "$T/a/user-file" ] && [ -f "$T/a/report.txt" ] || fail "--force: the new card is not clean"
-ok "--force moves the old directory to <out>.backup-<time> and writes a new card"
+sums "$T/a" >"$T/before"
+rc=$(run tests/data/areas.geojson --out "$T/a" $D)
+[ "$rc" = 0 ] || [ "$rc" = 2 ] || fail "adding a chart: exit $rc"
+[ -f "$T/a/Navionic/Charts/areas.nv2" ] && [ -f "$T/a/report2.txt" ] && [ -f "$T/a/report2.jsn" ] ||
+    fail "adding a chart: no areas.nv2 / report2"
+sums "$T/a" | grep -v "areas.nv2\|report2" | cmp -s - "$T/before" || fail "adding a chart changed another file"
+grep -q "warning: 1 other chart(s) were in" "$T/err" || fail "adding a chart: no word about the others"
+run tests/data/areas.geojson --out "$T/fresh" $D >/dev/null
+cmp -s "$T/a/Navionic/Charts/areas.nv2" "$T/fresh/Navionic/Charts/areas.nv2" || fail "an added chart differs"
+ok "charts are added to charts of the same key; the files that were there stay as they are"
+
+for o in --overwrite --force; do
+    cp "$T/fresh/Navionic/Charts/areas.nv2" "$T/a/Navionic/Charts/smoke.nv2"
+    rc=$(run "$IN" --out "$T/a" $o $D)
+    [ "$rc" = 2 ] || fail "$o: exit $rc, want 2"
+    run "$IN" --out "$T/fresh2" $D >/dev/null
+    cmp -s "$T/a/Navionic/Charts/smoke.nv2" "$T/fresh2/Navionic/Charts/smoke.nv2" || fail "$o does not replace the chart"
+    cmp -s "$T/a/report.txt" "$T/fresh2/report.txt" || fail "$o does not replace the report"
+    [ "$(cat "$T/a/user-file")" = keep ] && [ -f "$T/a/Navionic/Charts/areas.nv2" ] || fail "$o touches other files"
+done
+[ -z "$(find "$T" -name "*.part" -o -name "*.backup-*")" ] || fail "temporary files or backups are left"
+ok "--overwrite and --force replace the files of the same name and no others"
+
+# upper and lower case are the same name on an SD card
+mkdir -p "$T/case/Navionic/Charts" && cp "$T/fresh2/Navionic/Charts/smoke.nv2" "$T/case/Navionic/Charts/SMOKE.NV2"
+rc=$(run "$IN" --out "$T/case" $D)
+[ "$rc" = 1 ] || fail "SMOKE.NV2 is there: exit $rc, want 1"
+rc=$(run "$IN" --out "$T/case" $D --overwrite)
+[ "$rc" = 2 ] && [ "$(ls "$T/case/Navionic/Charts")" = SMOKE.NV2 ] || fail "SMOKE.NV2 is not replaced in place"
+ok "a name in other letter case is the same file"
+
+# never, not even with --overwrite: another key, a damaged chart, a directory of other things
+mkdir -p "$T/other" "$T/bad/Navionic/Charts"
+echo mine >"$T/other/notes.txt"
+echo short >"$T/bad/Navionic/Charts/x.nv2"
+run "$IN" --out "$T/cid" $D --seal-cid "11223344 55667788 99aabbcc ddeeff10" >/dev/null
+for d in cid other bad; do
+    sums "$T/$d" >"$T/before"
+    for o in "" --overwrite; do
+        rc=$(run tests/data/areas.geojson --out "$T/$d" $D $o)
+        [ "$rc" = 1 ] || fail "--out $d $o: exit $rc, want 1"
+        sums "$T/$d" | cmp -s - "$T/before" || fail "--out $d $o: refused, but changed"
+    done
+done
+rc=$(run tests/data/areas.geojson --out "$T/cid" $D --seal-cid "11223344 55667788 99aabbcc ddeeff10")
+[ "$rc" != 1 ] && [ -f "$T/cid/Navionic/Charts/areas.nv2" ] || fail "the key of the card is not accepted: exit $rc"
+ok "a directory with charts of another key, damaged charts or no charts is refused, with --overwrite too"
 
 : >"$T/file"
 rc=$(run "$IN" --out "$T/file")
@@ -244,11 +325,23 @@ for bad in 0 x; do
 done
 ok "--threads 1 and 3 give the same file; --threads 0 / x are refused"
 
+run "$IN" --out "$T/n1" --date 20260101000000 --vendor "Sailing Club" --chart-title "Kiel Bay" >/dev/null
+run "$IN" --out "$T/n2" --date 20260101000000 --producer "Sailing Club" --chart-title "Kiel Bay" >/dev/null
+run "$IN" --out "$T/n3" --date 20260101000000 --vendor enc2nvx --chart-title "" >/dev/null
+cmp -s "$T/n1/Navionic/Charts/smoke.nv2" "$T/d1/Navionic/Charts/smoke.nv2" && fail "--vendor / --chart-title change nothing"
+cmp -s "$T/n1/Navionic/Charts/smoke.nv2" "$T/n2/Navionic/Charts/smoke.nv2" || fail "--producer is not --vendor"
+cmp -s "$T/n3/Navionic/Charts/smoke.nv2" "$T/d1/Navionic/Charts/smoke.nv2" || fail "the documented default names are others"
+for o in --vendor --chart-title; do
+    rc=$(run "$IN" --out "$T/nx" $o "$(printf 'x%.0s' $(seq 256))")
+    [ "$rc" = 1 ] && [ ! -e "$T/nx" ] && grep -q -- "$o" "$T/err" || fail "$o with 256 letters: exit $rc, want 1"
+done
+ok "--vendor and --chart-title are stored; too long ones are refused"
+
 "$BIN" --help >"$T/help" || fail "--help exit"
 # the options --help names are exactly these
-want="--date --force --help --ignore-errors --max-blocks --nested-areas
---no-usage-bands --out --overview --producer --promote-marks --seal-cid --seal-key --seal-mix
---sonar --threads --version --zmin"
+want="--card-id --chart-title --date --expiration --force --help --ignore-errors --max-blocks --nested-areas
+--no-usage-bands --on-top --out --overview --overwrite --producer --promote-marks --seal-cid --seal-key --seal-mix
+--sonar --sub-cid --threads --valid-until --vendor --version --zmin"
 got=$(grep -o -E -- "--[a-z][a-z-]*" "$T/help" | sort -u | tr '\n' ' ')
 [ "$got" = "$(echo $want | tr ' ' '\n' | sort -u | tr '\n' ' ')" ] ||
     fail "--help lists other options: $got"
@@ -322,7 +415,18 @@ rc=$(trap '' XFSZ; ulimit -f 1; run "$IN" --out "$T/full" $D)
 [ "$rc" = 1 ] || fail "a failed write: exit $rc, want 1"
 grep -q "no charts written" "$T/err" || fail "a failed write: no message"
 [ -z "$(find "$T/full" -type f)" ] || fail "a failed write leaves files: $(find "$T/full" -type f)"
-ok "a failed write leaves no unfinished card"
+sums "$T/fresh2" >"$T/before"
+rc=$(trap '' XFSZ; ulimit -f 1; run "$IN" --out "$T/fresh2" $D --overwrite)
+[ "$rc" = 1 ] || fail "a failed overwrite: exit $rc, want 1"
+sums "$T/fresh2" | cmp -s - "$T/before" || fail "a failed overwrite costs the old files"
+ok "a failed write leaves no unfinished card and keeps the files that were there"
+
+# the README shows the help text as it is (without the first line, which holds the version)
+"$BIN" --help | sed 1,2d >"$T/help"
+sed -n '/^## Command line options$/,/^## What happens/p' README.md | sed -n '/^```text$/,/^```$/p' | sed '1d;$d' >"$T/readme"
+[ -s "$T/help" ] && cmp -s "$T/help" "$T/readme" ||
+    fail "README.md, Command line options, differs from --help: $(diff "$T/readme" "$T/help" | head -5)"
+ok "the README has the current help text"
 
 # the reader of the pipe is gone before the program writes
 { sleep 0.3; "$BIN" --help 2>"$T/err"; echo $? >"$T/rc"; } | true

@@ -45,6 +45,15 @@ extern "C" {
     fn GEOSIntersection_r(ctx: Ctx, a: CG, b: CG) -> G;
     fn GEOSDifference_r(ctx: Ctx, a: CG, b: CG) -> G;
     fn GEOSUnion_r(ctx: Ctx, a: CG, b: CG) -> G;
+    fn GEOSBufferWithStyle_r(
+        ctx: Ctx,
+        g: CG,
+        width: f64,
+        quad_segs: c_int,
+        cap: c_int,
+        join: c_int,
+        mitre_limit: f64,
+    ) -> G;
     fn GEOSArea_r(ctx: Ctx, g: CG, area: *mut f64) -> c_int;
     fn GEOSPrepare_r(ctx: Ctx, g: CG) -> Prep;
     fn GEOSPreparedGeom_destroy_r(ctx: Ctx, p: Prep);
@@ -380,6 +389,16 @@ impl<'a> Geom<'a> {
     pub fn symmetric_difference(&self, o: &Geom<'_>) -> Result<Geom<'a>, GeosError> {
         // SAFETY: both live, same context.
         let g = unsafe { GEOSSymDifference_r(self.ctx(), self.g, o.g) };
+        self.geos.wrap(g)
+    }
+
+    /// The buffer of the width `d` (negative: shrunk), round caps, 16 segments a quarter circle;
+    /// `mitre`: corners stay corners (limit 5).
+    pub fn buffer(&self, d: f64, mitre: bool) -> Result<Geom<'a>, GeosError> {
+        const CAP_ROUND: c_int = 1;
+        let join = if mitre { 2 } else { 1 };
+        // SAFETY: as above.
+        let g = unsafe { GEOSBufferWithStyle_r(self.ctx(), self.g, d, 16, CAP_ROUND, join, 5.0) };
         self.geos.wrap(g)
     }
 

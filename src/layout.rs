@@ -136,6 +136,8 @@ pub struct CardLayout {
     pub extent: (f64, f64, f64, f64),
     pub strings: BTreeMap<i64, String>,
     pub blocks: Vec<Block>,
+    /// the names of the cells of the input
+    pub cells: Vec<String>,
     /// the files are sonar chart files (.nv3)
     pub sonar: bool,
 }
@@ -148,6 +150,8 @@ pub struct Options {
     pub max_blocks: Option<usize>,
     pub usage_bands: bool,
     pub promote_marks: bool,
+    /// the layout for a card that holds other charts (ontop.rs)
+    pub on_top: bool,
     /// go on with bad update files and unreadable cells
     pub ignore_errors: bool,
 }
@@ -160,6 +164,7 @@ impl Default for Options {
             max_blocks: None,
             usage_bands: true,
             promote_marks: false,
+            on_top: false,
             ignore_errors: false,
         }
     }
@@ -713,9 +718,17 @@ fn fdiv(a: i64, b: i64) -> i64 {
 /// The blocks of one band by the (y0, x0) of their tile.
 type TileIndex = HashMap<(i64, i64), usize>;
 
-/// For every block the indices of the features whose bbox meets it, found through the tile's
-/// row and column.
-fn assign(plans: &[Plan], boxes: &[BBox]) -> Result<Vec<Vec<usize>>, PrepareError> {
+/// For every block the indices of the features whose bbox meets it: with `grid` found through
+/// the tile's row and column, else (blocks off the common grid) by comparing the boxes.
+fn assign(plans: &[Plan], boxes: &[BBox], grid: bool) -> Result<Vec<Vec<usize>>, PrepareError> {
+    if !grid {
+        let meets = |r: Rect, b: &BBox| b.0 <= r.2 && b.2 >= r.0 && b.1 <= r.3 && b.3 >= r.1;
+        let of = |p: &Plan| {
+            let r = rect_of(p);
+            (0..boxes.len()).filter(|&i| meets(r, &boxes[i])).collect()
+        };
+        return Ok(plans.iter().map(of).collect());
+    }
     let mut out = vec![Vec::new(); plans.len()];
     let mut index: Vec<(i64, TileIndex)> = Vec::new();
     for (k, p) in plans.iter().enumerate() {
@@ -881,20 +894,23 @@ fn prepare_tiles(
     merge: &mut Option<crate::sonar::Merge>,
     plans: &[Plan],
     feats: &[&LFeature],
+    grid: bool,
     rep: &mut Report,
 ) -> Result<(Vec<Block>, BBox), PrepareError> {
     match merge {
-        None => prepare_blocks(plans, feats, rep),
-        Some(m) => m.prepare(plans, feats, |p, f| prepare_blocks(p, f, rep)),
+        None => prepare_blocks(plans, feats, grid, rep),
+        Some(m) => m.prepare(plans, feats, |p, f| prepare_blocks(p, f, grid, rep)),
     }
 }
 
 /// The content of every planned block -> (blocks, extent): the features cut into each block, an
 /// M_COVR coverage area when the input has none, line features one polyline each, the layers
-/// and the label layer.  A block left empty has no entry.
+/// and the label layer.  A block left empty has no entry.  `grid`: the blocks are tiles of the
+/// common grid.
 fn prepare_blocks(
     plans: &[Plan],
     features: &[&LFeature],
+    grid: bool,
     rep: &mut Report,
 ) -> Result<(Vec<Block>, BBox), PrepareError> {
     let feats: Vec<&LFeature> = features
@@ -926,7 +942,7 @@ fn prepare_blocks(
     }
     let work: Vec<&LFeature> = feats.iter().copied().chain(coast.iter()).collect();
     let boxes: Vec<BBox> = work.iter().map(|f| bbox(&f.parts)).collect();
-    let assigned = assign(plans, &boxes)?;
+    let assigned = assign(plans, &boxes, grid)?;
     let mut extent = boxes[0];
     for b in &boxes[1..] {
         extent.0 = extent.0.min(b.0);
@@ -1335,6 +1351,9 @@ pub fn layout_cells(cells: &[PCell]) -> NamedCells {
         .collect()
 }
 
+/// The most blocks of a chart file: its block table is one message of 32-bit words.
+const MAX_FILE_BLOCKS: usize = 0xffff / 4;
+
 /// Cells by name.
 pub type NamedCells = Vec<(String, Vec<LFeature>)>;
 /// A file name and its blocks.
@@ -1407,23 +1426,30 @@ pub fn card_layout(
         f64::NEG_INFINITY,
     );
     let grow = |a: BBox, b: BBox| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3));
-    let (mut blocks, extent) = if multi_band {
+    let (mut blocks, extent) = if multi_band || o.on_top {
         let g = crate::geos::Geos::new();
         let mut blocks = Vec::new();
         let mut ex = EMPTY;
-        let extra = merge.as_ref().map_or(Vec::new(), |m| m.feats.clone());
-        for (_u, plans, feats) in crate::bands::plan(
-            &g,
-            &cells[..n_charts],
-            overlays,
-            o.overview,
-            o.promote_marks,
-            &extra,
-            rep,
-        )? {
+        let charts = &cells[..n_charts];
+        let planned = if o.on_top {
+            let bands = multi_band.then_some(overlays);
+            crate::ontop::plan(&g, charts, bands, o.overview, o.promote_marks, rep)?
+        } else {
+            let extra = merge.as_ref().map_or(Vec::new(), |m| m.feats.clone());
+            crate::bands::plan(
+                &g,
+                charts,
+                overlays,
+                o.overview,
+                o.promote_marks,
+                &extra,
+                rep,
+            )?
+        };
+        for (_u, plans, feats) in planned {
             let refs: Vec<&LFeature> = feats.iter().collect();
             let plans = frame.keep(plans);
-            let (b, e) = prepare_tiles(&mut merge, &plans, &refs, rep)?;
+            let (b, e) = prepare_tiles(&mut merge, &plans, &refs, !o.on_top, rep)?;
             blocks.extend(b);
             ex = grow(ex, e);
         }
@@ -1436,7 +1462,7 @@ pub fn card_layout(
             .flat_map(|(_, fs)| fs.iter())
             .filter(|f| !f.parts.is_empty())
             .collect();
-        prepare_tiles(&mut merge, &plans, &chart_feats, rep)?
+        prepare_tiles(&mut merge, &plans, &chart_feats, true, rep)?
     };
     let owner: Vec<String> = blocks
         .iter()
@@ -1476,6 +1502,13 @@ pub fn card_layout(
             Some(m) if m > 0 => mine.chunks(m).map(<[usize]>::to_vec).collect(),
             _ => vec![mine],
         };
+        if groups[0].len() > MAX_FILE_BLOCKS {
+            return Err(err(format!(
+                "chart {name} has {} map tiles, a chart file holds {MAX_FILE_BLOCKS}: split it with \
+                 --max-blocks {MAX_FILE_BLOCKS}",
+                groups[0].len()
+            )));
+        }
         let named = if groups.len() == 1 {
             vec![(
                 card_basename(name, &mut used, "")? + ".nv2",
@@ -1517,6 +1550,10 @@ pub fn card_layout(
             f.name = sonar_basename(&base, &mut used) + ".nv3";
         }
     }
+    if o.on_top {
+        crate::ontop::account_outside(&blocks, &allf, rep);
+    }
+    let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
     account_collapsed(&mut blocks, &allf, rep);
     drop_empty(&mut blocks, &mut files);
     if blocks.is_empty() {
@@ -1528,6 +1565,7 @@ pub fn card_layout(
         extent: (extent.0, extent.1, extent.2, extent.3),
         strings,
         blocks,
+        cells: names,
     })
 }
 

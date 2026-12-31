@@ -26,7 +26,7 @@ const LN2: f64 = std::f64::consts::LN_2;
 /// metres per zoom step
 pub const LEVEL_M: f64 = 3704.54;
 /// span of a tile row as a fraction of the top of its band
-const TILE_FRAC: f64 = 0.99;
+pub(crate) const TILE_FRAC: f64 = 0.99;
 /// the engine rejects |y| beyond this
 const WORLD_Y: i64 = 17_780_959;
 
@@ -102,17 +102,23 @@ pub fn block_band(x0: i64, y0: i64, x1: i64, y1: i64, a: i64, b: i64) -> Option<
     })
 }
 
+/// The view zoom exponent the engine computes when it sets a block up for a view of `level`; it
+/// uses the block only when this lies in 0..=e.
+pub(crate) fn view_scale(f44: f64, level: i64) -> i64 {
+    vct(((2f64.powi((level - 3) as i32) * LEVEL_M / f44).ln() / LN2 + 0.5).floor())
+}
+
 /// Grid word A = B of a block with the band [zmax..zmin].
 pub fn grid_for(zmin: i64, zmax: i64) -> i64 {
     1 << (zmin + 9 - zmax)
 }
 
-fn tile_span(zmin: i64) -> f64 {
+pub(crate) fn tile_span(zmin: i64) -> f64 {
     TILE_FRAC * 2f64.powi((zmin - 3) as i32) * LEVEL_M
 }
 
 /// Smallest y > y0 at which the span from y0 reaches `span`; None when the world ends before.
-fn y_for_span(y0: i64, span: f64) -> Option<i64> {
+pub(crate) fn y_for_span(y0: i64, span: f64) -> Option<i64> {
     match calc_field(y0, WORLD_Y, 0, 0) {
         Some(s) if s >= span => {}
         _ => return None,

@@ -47,7 +47,7 @@ const SEAL_LEN: usize = 0xab;
 const SEAL: usize = 0xac;
 const CRC: usize = 0xfc;
 /// The header record ends here; a sealed image is at least this long.
-const HEADER_END: usize = 0x102;
+pub(crate) const HEADER_END: usize = 0x102;
 
 /// Why a cell could not be sealed.
 #[derive(Debug, PartialEq, Eq)]
@@ -107,6 +107,15 @@ pub fn signature(key: &[u8], mix: &[u8; 4]) -> Vec<u8> {
     let mut sig = s.clone();
     encrypt(&s, &mut sig);
     sig
+}
+
+/// The seal that a chart file holds, read from the start of the file; `None` if there is none.
+pub(crate) fn stored(head: &[u8]) -> Option<&[u8]> {
+    let n = usize::from(*head.get(SEAL_LEN)?);
+    if n == 0 || SEAL + n > CRC {
+        return None;
+    }
+    head.get(SEAL..SEAL + n)
 }
 
 /// CRC-32 as zlib computes it: reflected, polynomial 0xedb88320, init and final XOR 0xffffffff.
