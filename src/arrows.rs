@@ -203,7 +203,7 @@ fn area_geom<'g>(g: &'g Geos, parts: &[Vec<(f64, f64)>]) -> Result<Option<Geom<'
             return Ok(Some(p));
         }
     }
-    let mut acc: Option<Geom> = None;
+    let mut each: Vec<Geom> = Vec::new();
     for r in &rings {
         let Ok(p) = g.polygon(std::slice::from_ref(r)) else {
             continue;
@@ -211,15 +211,9 @@ fn area_geom<'g>(g: &'g Geos, parts: &[Vec<(f64, f64)>]) -> Result<Option<Geom<'
         let Ok(p) = p.make_valid() else {
             continue;
         };
-        let Some(p) = polys_only(g, p)? else {
-            continue;
-        };
-        acc = Some(match acc {
-            None => p,
-            Some(a) => a.symmetric_difference(&p)?,
-        });
+        each.extend(polys_only(g, p)?);
     }
-    match acc {
+    match crate::bands::even_odd(each)? {
         None => Ok(None),
         Some(a) => polys_only(g, a),
     }

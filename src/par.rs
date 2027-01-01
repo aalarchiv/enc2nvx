@@ -32,7 +32,16 @@ where
     R: Send,
     W: Fn(&mut dyn Iterator<Item = usize>) -> Vec<(usize, R)> + Sync,
 {
-    let nt = threads().min(n).max(1);
+    map_at_most(usize::MAX, n, worker)
+}
+
+/// [`map`] on at most `most` threads, for work that needs much memory.
+pub fn map_at_most<R, W>(most: usize, n: usize, worker: W) -> Vec<R>
+where
+    R: Send,
+    W: Fn(&mut dyn Iterator<Item = usize>) -> Vec<(usize, R)> + Sync,
+{
+    let nt = threads().min(most).min(n).max(1);
     let next = AtomicUsize::new(0);
     let pull = || {
         let i = next.fetch_add(1, Ordering::Relaxed);

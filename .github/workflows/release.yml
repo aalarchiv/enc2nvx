@@ -11,6 +11,8 @@ permissions:
   contents: read
 env:
   CARGO_TERM_COLOR: never
+  # tests/smoke.sh: the program of a release must show exactly this version
+  RELEASE: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
 
 jobs:
   package:

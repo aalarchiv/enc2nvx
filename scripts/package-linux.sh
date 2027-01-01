@@ -4,7 +4,7 @@
 # Debian 12, Ubuntu 22.04 and everything newer. The packages are in dist/. Needs 3 GB on the disk.
 set -eu
 cd "$(dirname "$0")/.."
-docker run --rm -v "$PWD:/src" -w /src -e CARGO_BUILD_JOBS -e CARGO_TARGET_DIR=/build \
+docker run --rm -v "$PWD:/src" -w /src -e CARGO_BUILD_JOBS -e RELEASE -e CARGO_TARGET_DIR=/build \
 	-e OWNER="$(id -u):$(id -g)" ubuntu:22.04 sh -eu -c '
 	export DEBIAN_FRONTEND=noninteractive
 	apt-get -qq update

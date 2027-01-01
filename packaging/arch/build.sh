@@ -4,7 +4,7 @@
 # docker and 5 GB on the disk). The package is in dist/. On Arch Linux itself use makepkg.
 set -eu
 cd "$(dirname "$0")/../.."
-docker run --rm -v "$PWD:/src:ro" -e CARGO_BUILD_JOBS -e MAKEFLAGS archlinux:base-devel sh -eu -c '
+docker run --rm -v "$PWD:/src:ro" -e CARGO_BUILD_JOBS -e RELEASE -e MAKEFLAGS archlinux:base-devel sh -eu -c '
 	pacman -Syu --noconfirm --needed cargo cmake git python sqlite namcap >&2
 	useradd -m build
 	git config --system --add safe.directory "*"

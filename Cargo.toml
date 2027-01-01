@@ -1,6 +1,6 @@
 [package]
 name = "enc2nvx"
-version = "0.3.6"
+version = "0.3.7"
 edition = "2021"
 rust-version = "1.85"
 license = "AGPL-3.0-or-later"
@@ -14,6 +14,11 @@ blowfish = "0.10"
 # the field set / null test of OGR, which gdal 0.19 does not wrap (src/ogr.rs)
 gdal-sys = "0.12"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+# picture tiles (src/tiles.rs)
+flate2 = "1"
+image-webp = "0.2"
+png = "0.18"
+zune-jpeg = "0.5"
 # only for the feature `bundled`: GDAL with its S-57 driver and nothing else, and GEOS
 gdal-src = { version = "0.3", optional = true, default-features = false, features = ["driver_s57", "geos_static"] }
 # GEOS 3.14.1, exactly: the bytes of a chart depend on the version of GEOS (0.2.5 has a snapshot of 3.15)

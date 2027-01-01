@@ -17,7 +17,13 @@ fail() { echo "SMOKE FAILED: $*"; exit 1; }
 ok() { n=$((n + 1)); echo "ok $n - $*"; }
 # Windows (Git Bash) has no file permissions, links, TMPDIR and limits of the kind some checks use
 case $(uname -s) in MINGW* | MSYS*) windows=1 ;; *) windows= ;; esac
-run() { "$BIN" "$@" >"$T/out" 2>"$T/err"; echo $?; }
+# the warning of a development build goes to err.all only: the checks of $T/err are about the other messages
+run() {
+    "$BIN" "$@" >"$T/out" 2>"$T/err.all"
+    rc_=$?
+    grep -v "warning: this is a development build" "$T/err.all" >"$T/err"
+    echo $rc_
+}
 
 rc=$(run "$IN" --out "$T/a")
 [ "$rc" = 2 ] || fail "a dropped feature: exit $rc, want 2"
@@ -389,7 +395,7 @@ ok "--vendor and --chart-title are stored; too long ones are refused"
 
 "$BIN" --help >"$T/help" || fail "--help exit"
 # the options --help names are exactly these
-want="--card-id --chart-title --date --default-class --expiration --force --help --ignore-errors --max-blocks --nested-areas
+want="--attribution --bbox --levels --max-size --name --rows --card-id --chart-title --date --default-class --expiration --force --help --ignore-errors --max-blocks --nested-areas
 --no-usage-bands --on-top --out --overview --overwrite --producer --promote-marks --seal-cid --seal-key --seal-mix
 --sonar --sub-cid --threads --valid-until --vendor --version --zmin"
 got=$(grep -o -E -- "--[a-z][a-z-]*" "$T/help" | sort -u | tr '\n' ' ')
@@ -491,16 +497,102 @@ else
     echo "skipped on Windows: failed writes, killed runs (their clean-up is a unit test, too)"
 fi
 
+# pictures: a directory of tiles in both orders of the rows, an MBTiles and a PMTiles file
+R=tests/data/raster
+mkdir -p "$T/north/13/4324" "$T/south/13/4324" "$T/vector/0/0"
+cp $R/tile.png "$T/north/13/4324/2629.png"
+cp $R/tile.png "$T/south/13/4324/5562.png"
+cp $R/tile.png "$T/vector/0/0/0.pbf"
+BOX="--bbox 10.0215 54.0098 10.0615 54.0316"
+run "$IN" --out "$T/r" $D >/dev/null
+sums "$T/r" >"$T/before"
+rc=$(run raster $R/pics.mbtiles --out "$T/r" $D)
+[ "$rc" = 0 ] || fail "raster: exit $rc, want 0: $(cat "$T/err")"
+grep -q "level(s) 1 2 3 left out" "$T/out" && grep -q "attribution: Test pictures" "$T/out" ||
+    fail "raster: levels the source is too coarse for, or the attribution, are not named"
+sums "$T/r" | grep -E "smoke.nv2|report" >"$T/after"
+cmp -s "$T/before" "$T/after" || fail "raster changes the charts or the report"
+C=$T/r/Navionic/Charts
+[ -s "$C/smoke.ap" ] && [ -s "$C/PHOTO.ck" ] && [ -n "$(ls "$C/topdown")" ] && [ -s "$T/r/raster.jsn" ] &&
+    grep -q "Test pictures" "$T/r/raster.txt" || fail "raster: files missing"
+for s in "$T/north" "$T/south" $R/pics.pmtiles; do
+    rm -rf "$T/r2"
+    run "$IN" --out "$T/r2" $D >/dev/null
+    rc=$(run raster "$s" --out "$T/r2" $BOX $D)
+    [ "$rc" = 0 ] && diff -r "$C" "$T/r2/Navionic/Charts" >/dev/null || fail "raster $s: exit $rc, or other pictures"
+done
+ok "raster puts the same pictures from MBTiles, PMTiles and directories next to unchanged charts"
+
+sums "$T/r" >"$T/before"
+refused() { # a word of the message, then the arguments
+    w=$1; shift
+    rc=$(run raster "$@" $D)
+    [ "$rc" = 1 ] && grep -q -e "$w" "$T/err" || fail "raster $*: exit $rc, want 1 and '$w': $(cat "$T/err")"
+}
+refused "--overwrite" $R/pics.mbtiles --out "$T/r"
+refused "no chart of the card" "$T/north" --out "$T/r" --name B --bbox 30 54 30.1 54.1
+refused "no pictures" $R/pics.mbtiles --out "$T/r" --name B --bbox 30 54 30.1 54.1
+refused "west south east north" $R/pics.mbtiles --out "$T/r" --name B --bbox 10.1 54
+refused "needs two runs" $R/pics.mbtiles --out "$T/r" --name B --bbox 10.1 54 10 55
+refused "another key" $R/pics.mbtiles --out "$T/r" --name B --seal-key 30303030
+refused "--max-size" $R/pics.mbtiles --out "$T/r" --name B --max-size 0.01
+refused "--bbox" "$T/north" --out "$T/r" --name B
+refused "--rows tms" "$T/south" --out "$T/r" --name B $BOX --rows xyz
+refused "vector" "$T/vector" --out "$T/r" --name B $BOX
+refused "neither an MBTiles" "$IN" --out "$T/r" --name B $BOX
+refused "1 to 8" $R/pics.mbtiles --out "$T/r" --name too-long-name
+refused "a source" --out "$T/r"
+head -c 1500 $R/pics.mbtiles >"$T/cut.mbtiles"
+head -c 300 $R/pics.pmtiles >"$T/cut.pmtiles"
+refused "cut.mbtiles" "$T/cut.mbtiles" --out "$T/r" --name B $BOX
+refused "cut.pmtiles" "$T/cut.pmtiles" --out "$T/r" --name B $BOX
+sums "$T/r" | cmp -s - "$T/before" || fail "a refused raster changes the card"
+: >"$C/other.ck"
+refused "another program" $R/pics.mbtiles --out "$T/r" --name B
+rm "$C/other.ck"
+refused "no pictures" "$T/north" --out "$T/r3" --bbox 30 54 30.1 54.1
+[ ! -e "$T/r3" ] || fail "a refused raster leaves a directory"
+ok "raster refuses wrong areas, sources, keys and cards in plain words and changes nothing"
+
+# a card without charts gets a small one, which goes when a real one comes
+rc=$(run raster $R/pics.mbtiles --out "$T/r3" --bbox 10.0215 54.0098 10.1 54.0316 $D)
+[ "$rc" = 2 ] && grep -q "% of the area has pictures" "$T/err" || fail "raster with a gap: exit $rc, want 2"
+[ -s "$T/r3/Navionic/Charts/PHOTO.nv2" ] && [ -s "$T/r3/Navionic/Charts/PHOTO.ap" ] || fail "raster on a new card: no small chart"
+rc=$(run "$IN" --out "$T/r3" $D)
+[ "$rc" = 2 ] && [ ! -e "$T/r3/Navionic/Charts/PHOTO.nv2" ] && [ ! -e "$T/r3/Navionic/Charts/PHOTO.ap" ] &&
+    [ -s "$T/r3/Navionic/Charts/smoke.ap" ] || fail "a chart after the pictures: exit $rc, or the index is not moved"
+grep -q "other chart(s)" "$T/err" && fail "the small chart counts as another chart"
+rc=$(run raster $R/pics.mbtiles --out "$T/r3" --name TWO $D)
+[ "$rc" = 0 ] && grep -q "^TWO:" "$T/r3/raster.txt" && grep -q "^PHOTO:" "$T/r3/raster.txt" || fail "a second layer: exit $rc"
+rc=$(run raster $R/pics.mbtiles --out "$T/r3" --name two --overwrite $D)
+[ "$rc" = 0 ] && [ "$(ls "$T/r3/Navionic/Charts/topdown" | wc -l)" = "$(grep -o '[0-9]* files' "$T/r3/raster.txt" | awk '{n += $1} END {print n}')" ] ||
+    fail "replacing a layer: exit $rc, or other files than raster.txt says"
+ok "raster makes a card without charts, holds several layers, and charts that come later carry them"
+
 # the README shows the help text as it is (without the first line, which holds the version)
 "$BIN" --help | sed 1,2d >"$T/help"
-sed -n '/^## Command line options$/,/^## What happens/p' README.md | sed -n '/^```text$/,/^```$/p' | sed '1d;$d' >"$T/readme"
+sed -n '/^## Command line options$/,/^## Step by step/p' README.md | sed -n '/^```text$/,/^```$/p' | sed '1d;$d' >"$T/readme"
 [ -s "$T/help" ] && cmp -s "$T/help" "$T/readme" ||
     fail "README.md, Command line options, differs from --help: $(diff "$T/readme" "$T/help" | head -5)"
 ok "the README has the current help text"
 
+# only the program of a release tag may go without the warning; RELEASE=v0.3.7 (release workflow): it must be that one
+cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+for v in --version -V; do
+    rc=$(run $v)
+    version=$(tr -d '\r' <"$T/out" | sed -n 's/^enc2nvx //p')
+    [ "$rc" = 0 ] && [ -n "$version" ] || fail "$v: exit $rc, $(cat "$T/out")"
+    case $version in "$cargo_version" | "$cargo_version"[-+]*) ;; *) fail "$v shows $version, Cargo.toml has $cargo_version" ;; esac
+    if [ "$version" = "$cargo_version" ]; then want=0; else want=1; fi
+    [ "$(grep -c "warning: this is a development build" "$T/err.all")" = $want ] ||
+        fail "version $version: development warning wrong: $(cat "$T/err.all")"
+done
+[ -z "${RELEASE:-}" ] || [ "$version" = "${RELEASE#v}" ] || fail "release $RELEASE, but the program is $version"
+ok "--version and -V show the version of Cargo.toml; a build that is no release warns"
+
 # the reader of the pipe is gone before the program writes
 { sleep 0.3; "$BIN" --help 2>"$T/err"; echo $? >"$T/rc"; } | true
-[ "$(cat "$T/rc")" = 0 ] && [ ! -s "$T/err" ] || fail "--help into a closed pipe: exit $(cat "$T/rc")"
+[ "$(cat "$T/rc")" = 0 ] && ! grep -qv "warning: this is a development build" "$T/err" || fail "--help into a closed pipe: exit $(cat "$T/rc")"
 { sleep 0.3; "$BIN" "$IN" --out "$T/p" 2>&1; echo $? >"$T/rc"; } | true
 [ "$(cat "$T/rc")" = 2 ] || fail "conversion with closed output: exit $(cat "$T/rc"), want 2"
 [ -s "$T/p/Navionic/Charts/smoke.nv2" ] && [ -s "$T/p/report.txt" ] && [ -s "$T/p/report.jsn" ] ||

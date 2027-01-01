@@ -18,6 +18,7 @@ use crate::aids;
 use crate::encode::inside_anchor;
 use crate::feature::{Prim, Value};
 use crate::layout::{bbox, LFeature, Part, P};
+use crate::magnetic;
 use crate::prepare::NAME_ONLY;
 use crate::report::set;
 
@@ -28,6 +29,9 @@ const CHARS: &str = "__chars";
 /// The value in 0.1 m: the lowest clearance and the shallowest depth are placed first.
 const VALUE: &str = "__value";
 pub(crate) const PLACE: &str = "__place";
+/// A second line under the first, and its string id.
+pub(crate) const SECOND: &str = "__second";
+pub(crate) const ID2: &str = "__strid2";
 
 type Spot = (i64, i64, i64);
 
@@ -38,13 +42,15 @@ type Spot = (i64, i64, i64);
 fn kind_of(kind: &str) -> (usize, i64, i64) {
     match kind {
         "clearance" => (0, 4, 11),
-        "depth" => (1, 3, 11),
-        "dredged" => (2, 3, 7),
-        "aid" => (3, 4, 7),
-        "mark" => (4, 3, 7),
-        "berth" => (5, 1, 0),
-        "bottom" => (6, 3, 0),
-        _ => (7, 2, 0), // light
+        "anomaly" | "zone" => (1, 6, 11),
+        "depth" => (2, 3, 11),
+        "dredged" => (3, 3, 7),
+        "aid" => (4, 4, 7),
+        "mark" => (5, 3, 7),
+        "berth" => (6, 1, 0),
+        "bottom" => (7, 3, 0),
+        "variation" => (9, 5, 7),
+        _ => (8, 2, 0), // light
     }
 }
 
@@ -85,6 +91,32 @@ fn spots_of(kind: &str) -> &'static [Spot] {
             (8, 0, -18),
         ],
         "dredged" | "bottom" => &[(7, 0, -5)],
+        "anomaly" => &[(6, 12, 1), (8, -12, 1), (7, 0, 24), (7, 0, -20)],
+        "zone" => &[(7, 0, 1), (7, 0, 24), (7, 0, -22), (7, 0, 48), (7, 0, -46)],
+        // the value counts for miles around, so its text may stand far from its point
+        "variation" => &[
+            (7, 0, 1),
+            (7, 0, 24),
+            (7, 0, -22),
+            (6, 12, 1),
+            (8, -12, 1),
+            (7, 0, 48),
+            (7, 0, -46),
+            (7, 70, 24),
+            (7, -70, 24),
+            (7, 70, -22),
+            (7, -70, -22),
+            (7, 110, 1),
+            (7, -110, 1),
+            (7, 0, 72),
+            (7, 0, -70),
+            (7, 110, 48),
+            (7, -110, 48),
+            (7, 110, -46),
+            (7, -110, -46),
+            (7, 0, 96),
+            (7, 0, -94),
+        ],
         "aid" | "mark" | "berth" => &[
             (6, 0, -18),
             (6, 12, 5),
@@ -105,6 +137,8 @@ fn spots_of(kind: &str) -> &'static [Spot] {
     }
 }
 
+/// Pixels between the two lines of a text.
+const ROW: i64 = 12;
 /// The character cell of the small chart font.
 const CHAR_W: i64 = 6;
 const CHAR_H: i64 = 11;
@@ -112,6 +146,10 @@ const CHAR_H: i64 = 11;
 const SAME: i64 = 40;
 /// The same for a clearance at the finest level of its block.
 const SAME_BRIDGE: i64 = 12;
+/// One variation, whatever its value, says enough for its surroundings.
+const SAME_VARIATION: i64 = 300;
+/// Kinds of text drawn over other texts rather than not at all.
+const NEVER_LOST: &[&str] = &["clearance", "anomaly", "zone"];
 /// Cell of the index of taken places (pixels).
 const CELL: i64 = 64;
 /// World units per pixel at the coarse end of view level 15.
@@ -275,6 +313,16 @@ fn own_name(a: &[(String, Value)]) -> String {
 /// The texts of one feature: kind, text, value in 0.1 m.
 fn texts(f: &LFeature) -> Vec<(&'static str, (String, i64))> {
     let a = &f.attrs;
+    if let Some(line) = text(a, magnetic::LINE1) {
+        let kind = match f.prim {
+            _ if f.cls == "MAGVAR" => "variation",
+            Prim::Area => "zone",
+            _ => "anomaly",
+        };
+        // the newest variation first
+        let year = num(a, magnetic::YEAR).unwrap_or(0.0) as i64;
+        return vec![(kind, (line.to_string(), -year))];
+    }
     let depth = |key| {
         num(a, key).map_or((String::new(), 0), |v| {
             (metres(v) + "MT", cut(v, 10.0) as i64)
@@ -366,6 +414,52 @@ fn samples(parts: &[Part]) -> Vec<P> {
         .collect()
 }
 
+/// The point halfway along the longest of the lines.
+pub(crate) fn middle_of(parts: &[Vec<crate::feature::Pt>]) -> P {
+    let float = |r: &Vec<(i64, i64)>| r.iter().map(|p| (p.0 as f64, p.1 as f64)).collect();
+    let parts: Vec<Part> = parts.iter().map(|r| Arc::new(float(r))).collect();
+    samples(&parts)[SAMPLES / 2]
+}
+
+/// The label of an object at a point.
+fn label_at(f: &LFeature, kind: &str, text: String, value: i64, at: P) -> LFeature {
+    let at = (at.0.round_ties_even(), at.1.round_ties_even());
+    let mut chars = text.chars().count();
+    let mut attrs: Vec<(String, Value)> = vec![
+        ("OBJNAM".into(), Value::Str(text)),
+        (NAME_ONLY.into(), Value::Bool(true)),
+        (LABEL.into(), Value::Str(kind.into())),
+    ];
+    let magnetic = get(&f.attrs, magnetic::LINE1).is_some();
+    if let Some(Value::Str(s)) = get(&f.attrs, magnetic::LINE2).filter(|_| magnetic) {
+        if !s.is_empty() {
+            chars = chars.max(s.chars().count());
+            attrs.push((SECOND.into(), Value::Str(s.clone())));
+        }
+    }
+    attrs.push((CHARS.into(), Value::Int(chars as i128)));
+    attrs.push((VALUE.into(), Value::Int(value as i128)));
+    LFeature {
+        // MAGVAR and CTNARE have no name, so their text goes as that of a sea area
+        cls: if magnetic {
+            "SEAARE".into()
+        } else {
+            f.cls.clone()
+        },
+        prim: Prim::Point,
+        parts: vec![Arc::new(vec![at])],
+        attrs,
+        row: None,
+    }
+}
+
+/// A point inside an area.
+fn inner(f: &LFeature) -> P {
+    let b = bbox(&f.parts);
+    let c = (((b.0 + b.2) / 2.0).floor(), ((b.1 + b.3) / 2.0).floor());
+    inside_anchor(&f.parts, b, c.0, c.1)
+}
+
 type BBox = (f64, f64, f64, f64);
 
 /// The middle of the longest stretch over charted water: that is where the clearance counts.
@@ -401,11 +495,28 @@ pub(crate) fn object_labels(feats: &[LFeature]) -> Vec<LFeature> {
         .map(|f| (bbox(&f.parts), f.parts.as_slice()))
         .collect();
     let mut out = Vec::new();
+    let mut variations = 0;
+    // the largest piece, if no piece of a variation meets the grid
+    let mut spare: Option<(f64, &LFeature, String, i64)> = None;
     for f in feats {
-        if f.parts.is_empty() || f.name_only() {
+        let magnetic = get(&f.attrs, magnetic::LINE1).is_some();
+        if f.parts.is_empty() || (f.name_only() && !magnetic) {
             continue;
         }
         for (kind, (text, value)) in texts(f) {
+            if kind == "variation" && f.prim == Prim::Area {
+                for at in magnetic::grid_points(&f.parts) {
+                    out.push(label_at(f, kind, text.clone(), value, at));
+                    variations += 1;
+                }
+                let b = bbox(&f.parts);
+                let size = (b.2 - b.0) * (b.3 - b.1);
+                if spare.as_ref().is_none_or(|s| size > s.0) {
+                    spare = Some((size, f, text, value));
+                }
+                continue;
+            }
+            variations += usize::from(kind == "variation");
             let line = || samples(&f.parts);
             let over = match (f.prim, kind) {
                 (Prim::Line | Prim::Area, "clearance") => over_water(&line(), &water),
@@ -415,28 +526,13 @@ pub(crate) fn object_labels(feats: &[LFeature]) -> Vec<LFeature> {
                 (Some(p), _) => p,
                 (_, Prim::Point) => f.parts[0][0],
                 (_, Prim::Line) => line()[SAMPLES / 2],
-                (_, Prim::Area) => {
-                    let b = bbox(&f.parts);
-                    let c = (((b.0 + b.2) / 2.0).floor(), ((b.1 + b.3) / 2.0).floor());
-                    inside_anchor(&f.parts, b, c.0, c.1)
-                }
+                (_, Prim::Area) => inner(f),
             };
-            let at = (at.0.round_ties_even(), at.1.round_ties_even());
-            let chars = text.chars().count() as i128;
-            out.push(LFeature {
-                cls: f.cls.clone(),
-                prim: Prim::Point,
-                parts: vec![Arc::new(vec![at])],
-                attrs: vec![
-                    ("OBJNAM".into(), Value::Str(text)),
-                    (NAME_ONLY.into(), Value::Bool(true)),
-                    (LABEL.into(), Value::Str(kind.into())),
-                    (CHARS.into(), Value::Int(chars)),
-                    (VALUE.into(), Value::Int(value as i128)),
-                ],
-                row: None,
-            });
+            out.push(label_at(f, kind, text, value, at));
         }
+    }
+    if let Some((_, f, text, value)) = spare.filter(|_| variations == 0) {
+        out.push(label_at(f, "variation", text, value, inner(f)));
     }
     out
 }
@@ -475,8 +571,8 @@ impl Space {
     }
 }
 
-/// The pixels (y down) of a text of `n` characters at a spot beside a point.
-fn text_box((x, y): Pixel, n: i64, (align, dx, dy): Spot) -> Rect {
+/// The pixels (y down) of a text of `n` characters in `rows` lines at a spot beside a point.
+fn text_box((x, y): Pixel, n: i64, rows: i64, (align, dx, dy): Spot) -> Rect {
     let w = n * CHAR_W;
     let x0 = x + dx
         - match align {
@@ -484,7 +580,12 @@ fn text_box((x, y): Pixel, n: i64, (align, dx, dy): Spot) -> Rect {
             7 => w / 2,
             _ => w,
         };
-    (x0, y - dy - CHAR_H + 1, x0 + w - 1, y - dy)
+    (
+        x0,
+        y - dy - CHAR_H + 1,
+        x0 + w - 1,
+        y - dy + (rows - 1) * ROW,
+    )
 }
 
 /// The pixels a symbol takes round its point: left, up, right, down.
@@ -505,6 +606,7 @@ struct Row<'a> {
     kind: &'a str,
     chars: i64,
     id: i128,
+    id2: Option<i128>,
     value: i128,
     spots: Vec<Spot>,
 }
@@ -530,6 +632,7 @@ pub(crate) fn place(
             kind: text(&f.attrs, LABEL).unwrap_or(""),
             chars: int(f, CHARS) as i64,
             id: int(f, "__strid"),
+            id2: get(&f.attrs, ID2).map(|_| int(f, ID2)),
             value: int(f, VALUE),
             spots: Vec::new(),
         })
@@ -571,7 +674,7 @@ pub(crate) fn place(
         }
         for (p, n, last) in names {
             if level <= *last {
-                space.add(text_box(px(*p), *n as i64, (7, 0, 0)), None);
+                space.add(text_box(px(*p), *n as i64, 1, (7, 0, 0)), None);
             }
         }
         alive.retain(|&i| {
@@ -579,11 +682,18 @@ pub(crate) fn place(
             let at = px(r.f.parts[0][0]);
             let d = if r.kind == "clearance" && level == zmax {
                 SAME_BRIDGE
+            } else if r.kind == "variation" {
+                SAME_VARIATION
             } else {
                 SAME
             };
             let near = |q: &Pixel| (at.0 - q.0).abs() < d && (at.1 - q.1).abs() < d;
-            if r.kind != "depth" && same.get(&r.id).is_some_and(|s| s.iter().any(near)) {
+            let rows = if r.id2.is_some() { 2 } else { 1 };
+            let id = match r.kind {
+                "anomaly" | "zone" => r.id2.unwrap_or(r.id), // another value is another text
+                _ => r.id,
+            };
+            if r.kind != "depth" && same.get(&id).is_some_and(|s| s.iter().any(near)) {
                 return false; // said already
             }
             // stay where the finer level has it
@@ -593,29 +703,36 @@ pub(crate) fn place(
                 .into_iter()
                 .chain(spots_of(r.kind))
                 .copied()
-                .find(|s| space.free(text_box(at, r.chars, *s), at));
-            if spot.is_none() && r.kind == "clearance" && level <= kind_of(r.kind).1 {
-                // a clearance is never left out
+                .find(|s| space.free(text_box(at, r.chars, rows, *s), at));
+            if spot.is_none() && NEVER_LOST.contains(&r.kind) && level <= kind_of(r.kind).1 {
                 spot = r.spots.last().or(spots_of(r.kind).first()).copied();
             }
             if spot.is_none() && level == zmax {
                 *lost.entry(r.kind.to_string()).or_insert(0) += 1;
             }
             let Some(s) = spot else { return false };
-            space.add(text_box(at, r.chars, s), None);
-            same.entry(r.id).or_default().push(at);
+            space.add(text_box(at, r.chars, rows, s), None);
+            same.entry(id).or_default().push(at);
             r.spots.push(s);
             true
         });
     }
     rows.iter()
         .filter(|r| !r.spots.is_empty())
-        .map(|r| {
-            let mut f = r.f.clone();
-            let ints = r.spots.iter().flat_map(|s| [s.0, s.1, s.2]);
-            let ints = ints.map(|v| Value::Int(v as i128)).collect();
-            set(&mut f.attrs, PLACE, Value::List(ints));
-            f
+        .flat_map(|r| {
+            let line = |down: i64| {
+                let mut f = r.f.clone();
+                let ints = r.spots.iter().flat_map(|s| [s.0, s.1, s.2 - down]);
+                let ints = ints.map(|v| Value::Int(v as i128)).collect();
+                set(&mut f.attrs, PLACE, Value::List(ints));
+                f
+            };
+            let second = r.id2.map(|id| {
+                let mut f = line(ROW);
+                set(&mut f.attrs, "__strid", Value::Int(id));
+                f
+            });
+            std::iter::once(line(0)).chain(second)
         })
         .collect()
 }
@@ -723,7 +840,7 @@ mod tests {
                     _ => panic!("no number"),
                 };
                 let x = (f.parts[0][0].0 / scale).floor() as i64;
-                text_box((x, 0), 6, (v(0), v(1), v(2)))
+                text_box((x, 0), 6, 1, (v(0), v(1), v(2)))
             })
             .collect();
         for (i, a) in boxes.iter().enumerate() {

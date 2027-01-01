@@ -2,7 +2,7 @@
 # Arch Linux: makepkg -si
 # GDAL is built in: the Rust bindings (gdal-sys) do not know the version of Arch yet.
 pkgname=enc2nvx
-pkgver=0.3.6
+pkgver=0.3.7
 pkgrel=1
 pkgdesc="Converts S-57 ENC and GeoJSON chart data into nv2 chart cells"
 arch=(x86_64 aarch64)

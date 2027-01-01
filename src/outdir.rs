@@ -32,7 +32,8 @@ fn chart_files(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(v)
 }
 
-fn names(dir: &Path) -> std::io::Result<Vec<String>> {
+/// The names in a directory; none when it does not exist.
+pub(crate) fn names(dir: &Path) -> std::io::Result<Vec<String>> {
     match std::fs::read_dir(dir) {
         Ok(d) => d
             .map(|e| e.map(|e| e.file_name().to_string_lossy().into_owned()))
@@ -52,14 +53,37 @@ pub fn charts_dir(out: &Path) -> PathBuf {
 const PART: &str = ".enc2nvx.part";
 
 /// The folders this program writes to.
-fn own_dirs(out: &Path) -> [PathBuf; 4] {
+fn own_dirs(out: &Path) -> [PathBuf; 6] {
     let charts = charts_dir(out);
     [
         out.to_path_buf(),
         out.join("Navionic"),
         charts.clone(),
+        charts.join("topdown"),
         charts.join(crate::ontop::FOLDER),
+        charts.join(crate::ontop::FOLDER).join("topdown"),
     ]
+}
+
+/// The name a file has while it is written.
+pub(crate) fn part(p: &Path) -> PathBuf {
+    let mut n = p.file_name().unwrap_or_default().to_os_string();
+    n.push(PART);
+    p.with_file_name(n)
+}
+
+/// Removes the unfinished files in the card directory `out`.
+pub(crate) fn clean(out: &Path) -> Result<(), String> {
+    let old = leftovers(out).map_err(|e| format!("cannot inspect {}: {e}", out.display()))?;
+    for p in old {
+        std::fs::remove_file(&p).map_err(|e| {
+            format!(
+                "{}, left by an interrupted run, cannot be removed: {e}",
+                p.display()
+            )
+        })?;
+    }
+    Ok(())
 }
 
 /// The unfinished files of an interrupted run in the card directory `out`.
@@ -231,20 +255,8 @@ pub fn targets(
 /// leaves the old files or the new ones, none of them cut short.  What an earlier interrupted run
 /// left is removed first.
 pub fn write_all(out: &Path, files: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
-    let temp = |p: &Path| {
-        let mut n = p.file_name().unwrap_or_default().to_os_string();
-        n.push(PART);
-        p.with_file_name(n)
-    };
-    let old = leftovers(out).map_err(|e| format!("cannot inspect {}: {e}", out.display()))?;
-    for p in old {
-        std::fs::remove_file(&p).map_err(|e| {
-            format!(
-                "{}, left by an interrupted run, cannot be removed: {e} -- no charts written",
-                p.display()
-            )
-        })?;
-    }
+    let temp = part;
+    clean(out).map_err(|e| format!("{e} -- no charts written"))?;
     let undo = |n: usize| {
         for (p, _) in &files[..n] {
             let _ = std::fs::remove_file(temp(p));

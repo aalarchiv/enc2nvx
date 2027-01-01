@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Sets ENC2NVX_VERSION, the version the program shows and writes into its reports, from
 //! `git describe`: 0.2.0 (built from the tag v0.2.0), 0.2.0-3-g1a2b3c4 (three commits
-//! later), with -dirty if tracked files were changed. Without the git repository, for example
-//! from a source archive, it is the version in Cargo.toml with +nogit.
+//! later), with -dirty if tracked files were changed. If the nearest tag is not the version in
+//! Cargo.toml (a clone without the newer tags, or a new version not tagged yet), the tag says
+//! nothing: then it is the version in Cargo.toml and the revision, 0.2.0-g1a2b3c4. Without the
+//! git repository, for example from a source archive, it is that version with +nogit.
 
 use std::path::Path;
 use std::process::Command;
@@ -37,7 +39,19 @@ fn describe() -> Option<String> {
     for path in git(&["ls-files"])?.lines() {
         println!("cargo:rerun-if-changed={path}");
     }
-    Some(version.strip_prefix('v').unwrap_or(&version).to_string())
+    let cargo = env!("CARGO_PKG_VERSION");
+    if let Some(rest) = version
+        .strip_prefix('v')
+        .and_then(|v| v.strip_prefix(cargo))
+    {
+        // "", "-dirty" or "-3-g1a2b3c4", but not the "0" of 0.2.00 or the "-rc1" of another tag
+        let tag = git(&["describe", "--tags", "--match", "v[0-9]*", "--abbrev=0"])?;
+        if tag.strip_prefix('v') == Some(cargo) {
+            return Some(format!("{cargo}{rest}"));
+        }
+    }
+    let revision = git(&["describe", "--always", "--dirty", "--exclude", "*"])?;
+    Some(format!("{cargo}-g{revision}"))
 }
 
 fn main() {

@@ -160,22 +160,35 @@ pub fn area_geom<'g>(g: &'g Geos, parts: &[Part]) -> Result<Option<Geom<'g>>, Ge
             return Ok(Some(p));
         }
     }
-    let mut acc: Option<Geom> = None;
+    let mut each: Vec<Geom> = Vec::new();
     for r in &rings {
         let Ok(p) = g.polygon(std::slice::from_ref(r)) else {
             continue;
         };
         let Ok(v) = p.make_valid() else { continue };
-        let Some(v) = polys_only(g, v)? else { continue };
-        acc = Some(match acc {
-            None => v,
-            Some(a) => a.symmetric_difference(&v)?,
-        });
+        each.extend(polys_only(g, v)?);
     }
-    match acc {
+    match even_odd(each)? {
         Some(a) => polys_only(g, a),
         None => Ok(None),
     }
+}
+
+/// The even-odd union: XOR of neighbours, pair by pair. One growing result is quadratic in the
+/// number of polygons, and an area of a tile source can have thousands of rings.
+pub(crate) fn even_odd<'g>(mut level: Vec<Geom<'g>>) -> Result<Option<Geom<'g>>, GeosError> {
+    while level.len() > 1 {
+        let mut next = Vec::with_capacity(level.len().div_ceil(2));
+        let mut it = level.into_iter();
+        while let Some(a) = it.next() {
+            next.push(match it.next() {
+                Some(b) => a.symmetric_difference(&b)?,
+                None => a,
+            });
+        }
+        level = next;
+    }
+    Ok(level.pop())
 }
 
 fn polygons<'g>(p: &Geom<'g>, out: &mut Vec<Geom<'g>>) -> Result<(), GeosError> {
@@ -976,6 +989,25 @@ mod tests {
             level_ranges(&[6, 1], 15),
             vec![(1, vec![(10, 15)]), (6, vec![(0, 1)])]
         );
+    }
+
+    #[test]
+    fn many_overlapping_rings_by_the_even_odd_rule() {
+        // the rings overlap, so shell + holes is no valid polygon; an odd number of them in a row
+        let sq = |x: f64, y: f64, s: f64| -> Part {
+            Arc::new(vec![(x, y), (x + s, y), (x + s, y + s), (x, y + s), (x, y)])
+        };
+        let g = Geos::new();
+        let area = |parts: &[Part]| area_geom(&g, parts).unwrap().map(|a| a.area().unwrap());
+        // squares of side 10, each overlapping the next by 5 x 10: every overlap counts twice
+        let row: Vec<Part> = (0..7).map(|i| sq(5.0 * i as f64, 0.0, 10.0)).collect();
+        assert_eq!(area(&row), Some(7.0 * 100.0 - 2.0 * 6.0 * 50.0));
+        // shell, hole and an island in the hole
+        let nested = [sq(0.0, 0.0, 30.0), sq(5.0, 5.0, 20.0), sq(10.0, 10.0, 5.0)];
+        assert_eq!(area(&nested), Some(900.0 - 400.0 + 25.0));
+        // a ring given twice cancels out
+        assert_eq!(area(&[sq(0.0, 0.0, 10.0), sq(0.0, 0.0, 10.0)]), None);
+        assert_eq!(area(&[]), None);
     }
 
     #[test]

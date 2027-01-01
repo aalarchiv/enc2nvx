@@ -21,6 +21,12 @@ fn main() -> ExitCode {
         }
         args.drain(k..k + 2);
     }
+    if !enc2nvx::is_release() {
+        enc2nvx::say_err!(
+            "enc2nvx: warning: this is a development build ({}), not a release",
+            enc2nvx::VERSION
+        );
+    }
     match args.first().map(String::as_str) {
         Some("--version") | Some("-V") => {
             enc2nvx::say!("enc2nvx {}", enc2nvx::VERSION);
@@ -31,6 +37,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("activate") => activate(&args[1..]),
+        Some("raster") => raster(&args[1..]),
         Some(_) => convert(&args),
     }
 }
@@ -242,6 +249,7 @@ fn convert_usage(why: &str) -> ExitCode {
 }
 
 const USAGE: &str = "enc2nvx INPUT... --out DIR [options]";
+const USAGE_RASTER: &str = "enc2nvx raster SOURCE --out DIR [--bbox W S E N] [options]";
 const USAGE_ACTIVATE: &str =
     "enc2nvx activate DIR --card-id HEX|auto [--valid-until YYYY-MM-DD] [--vendor TEXT] [--chart-title TEXT]";
 
@@ -253,11 +261,13 @@ converts electronic charts (S-57 ENC) into nv2 chart files
 usage: enc2nvx INPUT... --out DIR [options]
        enc2nvx activate DIR --card-id HEX|auto [--valid-until YYYY-MM-DD]
                         [--vendor TEXT] [--chart-title TEXT]
+       enc2nvx raster SOURCE --out DIR [--bbox W S E N] [options]
 
 examples:
   enc2nvx ENC_ROOT --out card
   enc2nvx ENC_ROOT harbour.S57 notes.geojson --out card
   enc2nvx ENC_ROOT --out card --card-id auto
+  enc2nvx raster harbour.mbtiles --out card
 
 INPUT: one or more files or directories, formats mixed as you like:
   ENC cells (.000) with their update files (.001, .002 ...), which are applied; a
@@ -284,6 +294,29 @@ plotter offers its depth options, such as shallow water; afterwards it asks for 
 update. The file is made for one SD card and does not work on another one; the charts
 do not depend on it. The command activate writes it for charts converted before
 (DIR: the card directory, or the SD card itself) and changes no chart.
+
+Pictures: the command raster puts your own satellite or aerial pictures onto a card with
+charts of this program, as the photo layer of the plotter. SOURCE is an MBTiles file, a
+PMTiles file (version 3) or a directory zoom/column/row.png (also .jpg, .webp) of
+WebMercator tiles, as gdal2tiles, QGIS or MOBAC write it. The charts are not changed.
+Charts added later get the pictures, too. Without charts in DIR a small empty one is
+made. DIR/raster.txt lists the layers.
+
+options of raster (output directory, date, threads and seal options are as below):
+  --bbox W S E N     the area: west, south, east, north in degrees (default: the area the
+                     file says it covers; a directory does not say it)
+  --levels A-B       detail of the pictures: 1 (about 1.2 m per pixel in the middle
+                     latitudes) to 9 (300 m), each twice as coarse as the one before
+                     (default: 1-4). With 1-9 they also show when zoomed out; the
+                     source needs its coarse zooms for that
+  --name NAME        name of the layer, up to 8 letters, digits or _ (default: PHOTO); a
+                     card can hold several
+  --attribution TEXT who made the pictures (default: what the source says); it is kept in
+                     raster.txt, the plotter does not show it
+  --rows auto|xyz|tms
+                     directory: rows count from the north (xyz) or from the south (tms);
+                     auto finds it out (default)
+  --max-size MB      stop if the pictures need more (default: 2000)
 
 options:
   -o, --out DIR      output directory (required): new, empty, or with charts of the same key
@@ -366,7 +399,7 @@ The charts are NOT FOR NAVIGATION: use official charts to navigate.
 exit codes:
   0  charts written, nothing left out
   2  charts written, but some features were left out or errors ignored
-     (see report.txt)
+     (see report.txt); raster: a part of the area has no pictures
   1  error, no charts written
 
 license: AGPL-3.0-or-later (GNU Affero General Public License, version 3 or
@@ -434,6 +467,7 @@ fn convert(args: &[String]) -> ExitCode {
         Ok(f) => f,
         Err(e) => return fail(e.to_string()),
     };
+    let mut areas = lay.file_areas();
     drop(lay);
     let mut reports = vec![(REPORT_TXT, REPORT_JSN, rep)];
     if !a.sonar.is_empty() {
@@ -443,11 +477,12 @@ fn convert(args: &[String]) -> ExitCode {
             .map_err(|e| e.to_string())
             .and_then(|(lay, rep)| {
                 let f = enc2nvx::encode::build_files(&lay, &o).map_err(|e| e.to_string())?;
-                Ok((f, rep))
+                Ok((f, rep, lay.file_areas()))
             });
         match made {
-            Ok((f, rep)) => {
+            Ok((f, rep, a)) => {
                 files.extend(f);
+                areas.extend(a);
                 reports.push((SONAR_TXT, SONAR_JSN, rep));
             }
             Err(e) => return fail(e),
@@ -482,6 +517,7 @@ fn convert(args: &[String]) -> ExitCode {
         }
     }
     let replaced = to.iter().filter(|(_, old)| *old).count();
+    let before = before.saturating_sub(enc2nvx::raster::count_small(out));
     let stamp = enc2nvx::report::date_stamp(&o.date);
     for (_, _, rep) in &mut reports {
         rep.check_age(&o.date);
@@ -495,7 +531,12 @@ fn convert(args: &[String]) -> ExitCode {
             Err(e) => return fail(e),
         }
         let mut j = String::new();
-        enc2nvx::pyfmt::json_pretty(&rep.to_value(enc2nvx::report::head_at(&stamp)), 0, &mut j);
+        let mut head = enc2nvx::report::head_at(&stamp);
+        if i == 0 {
+            let folder = a.layout.on_top.then_some(enc2nvx::ontop::FOLDER);
+            head.push(enc2nvx::raster::chart_areas(folder, &files, &areas));
+        }
+        enc2nvx::pyfmt::json_pretty(&rep.to_value(head), 0, &mut j);
         texts.push((p_txt.clone(), rep.to_text("enc2nvx", &stamp).into_bytes()));
         texts.push((p_jsn.clone(), j.into_bytes()));
     }
@@ -521,6 +562,17 @@ fn convert(args: &[String]) -> ExitCode {
             img.len(),
             if new { "" } else { " (replaces the old one)" }
         );
+    }
+    let charts_written: Vec<PathBuf> = written.iter().map(|(p, _)| p.clone()).collect();
+    let mut pictures_bad = false;
+    match enc2nvx::raster::refresh(out, &charts_written, &o.date) {
+        Ok(said) => said.iter().for_each(|t| enc2nvx::say!("[enc2nvx] {t}")),
+        Err(e) => {
+            pictures_bad = true;
+            enc2nvx::say_err!(
+                "enc2nvx: warning: the charts are written, but not the picture layers: {e}"
+            );
+        }
     }
     if let Some((_, _, until)) = &validity {
         say_validity(out, until);
@@ -594,7 +646,8 @@ fn convert(args: &[String]) -> ExitCode {
             .iter()
             .map(|(_, _, r)| r.exit_code())
             .max()
-            .unwrap_or(0),
+            .unwrap_or(0)
+            .max(if pictures_bad { 2 } else { 0 }),
     )
 }
 
@@ -748,6 +801,128 @@ fn activate(args: &[String]) -> ExitCode {
         return ExitCode::from(1);
     }
     say_validity(&dir, &until);
+    ExitCode::SUCCESS
+}
+
+/// `raster SOURCE --out DIR`: the user's own pictures as the photo layer of a card.
+fn raster(args: &[String]) -> ExitCode {
+    use enc2nvx::tiles::{Rows, Source};
+    let usage = |why: &str| {
+        enc2nvx::say_err!("enc2nvx: {why}\nusage: {USAGE_RASTER}\ntry: enc2nvx --help");
+        ExitCode::from(1)
+    };
+    let parse = || -> Result<_, String> {
+        let (mut source, mut out, mut rows) = (None, None, None);
+        let (mut by_key, mut by_cid) = (None, None);
+        let mut o = enc2nvx::raster::Options {
+            bbox: None,
+            levels: vec![1, 2, 3, 4],
+            name: None,
+            attribution: None,
+            max_mb: 2000.0,
+            overwrite: false,
+            date: enc2nvx::clock::now_utc(),
+            seal_key: enc2nvx::seal::KEY.to_vec(),
+            seal_mix: enc2nvx::seal::MIX,
+        };
+        let mut it = args.iter();
+        while let Some(arg) = it.next() {
+            let mut value = || it.next().ok_or_else(|| format!("{arg} needs a value"));
+            let number = |v: &String| {
+                let n = v.parse::<f64>().ok().filter(|n| n.is_finite());
+                n.ok_or_else(|| format!("{arg} needs a number, not {v:?}"))
+            };
+            match arg.as_str() {
+                "-o" | "--out" => out = Some(PathBuf::from(value()?)),
+                "--bbox" => {
+                    let mut b = [0.0; 4];
+                    for v in &mut b {
+                        let n = value().ok().and_then(|t| t.parse::<f64>().ok());
+                        *v = n.ok_or("--bbox needs four numbers: west south east north")?;
+                    }
+                    o.bbox = Some(b);
+                }
+                "--levels" => {
+                    let v = value()?;
+                    o.levels = enc2nvx::photogrid::parse_levels(v)
+                        .ok_or_else(|| format!("--levels is a range within 1-9, not {v:?}"))?;
+                }
+                "--rows" => {
+                    rows = match value()?.as_str() {
+                        "auto" => None,
+                        "xyz" => Some(Rows::Xyz),
+                        "tms" => Some(Rows::Tms),
+                        v => return Err(format!("--rows is auto, xyz or tms, not {v:?}")),
+                    }
+                }
+                "--name" => o.name = Some(value()?.clone()),
+                "--attribution" => o.attribution = Some(value()?.clone()),
+                "--max-size" => o.max_mb = number(value()?)?,
+                "--force" | "--overwrite" => o.overwrite = true,
+                "--date" => {
+                    o.date = value()?.clone();
+                    enc2nvx::clock::check_date(&o.date)?;
+                }
+                "--seal-key" => by_key = Some(parse_seal_key(value()?)?),
+                "--seal-cid" => by_cid = Some(parse_seal_cid(value()?)?),
+                "--seal-mix" => o.seal_mix = parse_seal_mix(value()?)?,
+                a if a.starts_with('-') => {
+                    return Err(format!("unknown option {arg:?} of the command raster"))
+                }
+                _ if source.is_none() => source = Some(PathBuf::from(arg)),
+                _ => return Err("raster takes one source".into()),
+            }
+        }
+        if by_key.is_some() && by_cid.is_some() {
+            return Err("--seal-key and --seal-cid cannot be used together".into());
+        }
+        if let Some(k) = by_key.or(by_cid) {
+            o.seal_key = k;
+        }
+        Ok((
+            source.ok_or("raster needs a source: an MBTiles or PMTiles file or a directory")?,
+            out.ok_or("no --out DIR given")?,
+            rows,
+            o,
+        ))
+    };
+    let (source, out, rows, o) = match parse() {
+        Ok(v) => v,
+        Err(e) => return usage(&e),
+    };
+    let done = Source::open(&source, rows).and_then(|s| enc2nvx::raster::add(&out, s, &o));
+    let d = match done {
+        Ok(d) => d,
+        Err(e) => {
+            enc2nvx::say_err!("enc2nvx: error: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let levels: Vec<String> = d.levels.iter().map(u32::to_string).collect();
+    enc2nvx::say!(
+        "[raster] layer {}: {} files, {:.1} MB, level(s) {}; index at {} chart(s)",
+        d.name,
+        d.files,
+        d.bytes as f64 / 1e6,
+        levels.join(" "),
+        d.cells.len()
+    );
+    let credit = match d.attribution.as_str() {
+        "" => "none given (--attribution)",
+        a => a,
+    };
+    enc2nvx::say!(
+        "[raster] attribution: {credit}; list: {}",
+        out.join(enc2nvx::raster::TEXT).display()
+    );
+    enc2nvx::say!("[raster] {}", enc2nvx::raster::HINT);
+    if d.coverage < 100.0 {
+        enc2nvx::say_err!(
+            "enc2nvx: warning: only {:.2} % of the area has pictures (exit code 2)",
+            d.coverage
+        );
+        return ExitCode::from(2);
+    }
     ExitCode::SUCCESS
 }
 

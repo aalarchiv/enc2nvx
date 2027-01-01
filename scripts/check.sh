@@ -14,6 +14,10 @@ if ! grep -qx "pkgver=$cargo_version" packaging/arch/PKGBUILD; then
 	echo "CHECK FAILED: packaging/arch/PKGBUILD has another version than Cargo.toml ($cargo_version)" >&2
 	exit 1
 fi
+if ! grep -qF "This README describes version $cargo_version." README.md; then
+	echo "CHECK FAILED: README.md describes another version than Cargo.toml ($cargo_version)" >&2
+	exit 1
+fi
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test --quiet

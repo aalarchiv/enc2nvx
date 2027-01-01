@@ -9,6 +9,7 @@
 use crate::areas::{DEPTH_MAX, DEPTH_MIN};
 use crate::attrs::{num, signal_group_text, value_fits, EncodeError};
 use crate::feature::{Cell, Feature, Input, Prim, Pt, Record, Source, Value};
+use crate::magnetic::Taken;
 use crate::pyfmt::{py_float, py_int, py_repr, py_str, str_repr};
 use crate::report::{is_vital, middle, set, Report, Row, UNUSABLE_DEPTH};
 use crate::tables;
@@ -794,6 +795,7 @@ fn s57_cell(cell: &Cell, rep: &mut Report) -> Result<PCell, PrepareError> {
     let mut noslot = NoSlot::default();
     let (mut reporting, mut route, mut sea, mut road, mut distance) = (0, 0, 0, 0, 0);
     let mut texts = Texts::default();
+    let mut magnetic = crate::magnetic::Intake::default();
     for (i, rec) in &cell.records {
         let cls = record_cls(rec);
         let row = rep.row(*i, cls, &cell.name);
@@ -862,6 +864,19 @@ fn s57_cell(cell: &Cell, rep: &mut Report) -> Result<PCell, PrepareError> {
         if let Some(v) = bad_depth {
             warn_danger(rep, row, &cell.file, &v);
         }
+        let taken = magnetic.take(f, &mut attrs, &mut nw, &mut det);
+        let f = match &taken {
+            Taken::Keep => f,
+            Taken::As(g) => g,
+            Taken::Nothing => {
+                for (k, v) in attrs {
+                    set(&mut det, &k, v);
+                }
+                rep.rows[row].attrs_not_written_detail = det;
+                rep.drop(row, "no-variation-value", "no usable VALMAG");
+                continue;
+            }
+        };
         match sea_area_name(f, &mut attrs, &mut nw, &mut det) {
             SeaArea::Keep => {}
             SeaArea::Name => sea += 1,
@@ -900,6 +915,7 @@ fn s57_cell(cell: &Cell, rep: &mut Report) -> Result<PCell, PrepareError> {
     warn_sea(rep, sea, &format!(" of {}", cell.file));
     warn_road(rep, road, &format!(" of {}", cell.file));
     warn_distance(rep, distance, &format!(" of {}", cell.file));
+    magnetic.warn(rep, &format!(" of {}", cell.file));
     texts.warn(rep, &format!(" of {}", cell.file));
     Ok(out)
 }
@@ -915,6 +931,7 @@ fn geojson_cell(cell: &Cell, rep: &mut Report) -> Result<PCell, PrepareError> {
     let mut noslot = NoSlot::default();
     let (mut reporting, mut route, mut sea, mut road, mut distance) = (0, 0, 0, 0, 0);
     let mut texts = Texts::default();
+    let mut magnetic = crate::magnetic::Intake::default();
     for (i, rec) in &cell.records {
         let cls = record_cls(rec);
         let row = rep.row(*i, if cls.is_empty() { "?" } else { cls }, &cell.name);
@@ -959,6 +976,19 @@ fn geojson_cell(cell: &Cell, rep: &mut Report) -> Result<PCell, PrepareError> {
         if let Some(v) = bad_depth {
             warn_danger(rep, row, &cell.file, &v);
         }
+        let taken = magnetic.take(f, &mut attrs, &mut nw, &mut det);
+        let f = match &taken {
+            Taken::Keep => f,
+            Taken::As(g) => g,
+            Taken::Nothing => {
+                for (k, v) in attrs {
+                    set(&mut det, &k, v);
+                }
+                rep.rows[row].attrs_not_written_detail = det;
+                rep.drop(row, "no-variation-value", "no usable VALMAG");
+                continue;
+            }
+        };
         match sea_area_name(f, &mut attrs, &mut nw, &mut det) {
             SeaArea::Keep => {}
             SeaArea::Name => sea += 1,
@@ -994,6 +1024,7 @@ fn geojson_cell(cell: &Cell, rep: &mut Report) -> Result<PCell, PrepareError> {
     warn_sea(rep, sea, "");
     warn_road(rep, road, "");
     warn_distance(rep, distance, "");
+    magnetic.warn(rep, "");
     texts.warn(rep, "");
     Ok(out)
 }

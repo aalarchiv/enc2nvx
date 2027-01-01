@@ -142,6 +142,29 @@ pub struct CardLayout {
     pub sonar: bool,
 }
 
+impl CardLayout {
+    /// What the blocks of each file cover, in the order of the files: for every finest view level
+    /// of its blocks (level, x0, y0, x1, y1).
+    pub fn file_areas(&self) -> Vec<Vec<[i64; 5]>> {
+        let areas = |f: &FilePlan| {
+            let mut all: BTreeMap<i64, [i64; 5]> = BTreeMap::new();
+            for p in f.blocks.iter().map(|&b| &self.blocks[b].plan) {
+                let (b, z) = (p.bbox, p.band.zmax);
+                let a = all.entry(z).or_insert([z, b.0, b.1, b.2, b.3]);
+                *a = [
+                    z,
+                    a[1].min(b.0),
+                    a[2].min(b.1),
+                    a[3].max(b.2),
+                    a[4].max(b.3),
+                ];
+            }
+            all.into_values().collect()
+        };
+        self.files.iter().map(areas).collect()
+    }
+}
+
 /// The layout options.
 #[derive(Clone, Debug)]
 pub struct Options {
@@ -247,6 +270,10 @@ pub fn assign_label_ids<'a>(
             } else {
                 f.attrs[k].1 = Value::Int(text_id(text, false) as i128);
             }
+        }
+        if let Some(Value::Str(second)) = f.get(crate::labels::SECOND).cloned() {
+            let id = Value::Int(text_id(second, false) as i128);
+            f.attrs.push((crate::labels::ID2.into(), id));
         }
     }
     next
@@ -1077,12 +1104,13 @@ fn prepare_blocks(
         );
     }
     for (kind, n) in no_room {
+        let note = match kind.as_str() {
+            "variation" => "the next one is up to 8 nautical miles away",
+            _ => "the object keeps the value",
+        };
         rep.warn(
             "text-without-room",
-            format!(
-                "{n} text(s) of kind {kind}: no room beside other texts and symbols, not drawn; the \
-                 object keeps the value"
-            ),
+            format!("{n} text(s) of kind {kind}: no room beside other texts and symbols, not drawn; {note}"),
         );
     }
     if blocks.is_empty() {
@@ -1220,6 +1248,9 @@ fn account_collapsed(blocks: &mut [Block], feats: &[&LFeature], rep: &mut Report
     let mut seen = stored_rows(blocks);
     enlarge_lost(blocks, &mut seen, rep);
     for f in feats {
+        if f.cls == "MAGVAR" {
+            continue; // written as text every 8 NM, not piece by piece
+        }
         if let Some(r) = f.row {
             if !seen.contains(&r) && rep.rows[r].status == Status::Written {
                 rep.drop(
